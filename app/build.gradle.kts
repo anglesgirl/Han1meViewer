@@ -38,7 +38,7 @@ android {
         applicationId = "com.yenaly.han1meviewer.ech"
         minSdk = property("min.sdk")?.toString()?.toIntOrNull()
         targetSdk = property("target.sdk")?.toString()?.toIntOrNull()
-        val (code, name) = createVersion(major = 1, minor = 5, patch = 5)
+        val (code, name) = createVersion(major = 1, minor = 5, patch = 7)
         versionCode = code
         versionName = name
 
