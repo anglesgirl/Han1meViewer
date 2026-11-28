@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import dev.kathttp3.KatHttp3Call
 import dev.kathttp3.KatHttp3Header
@@ -40,6 +41,9 @@ import java.util.concurrent.atomic.AtomicReference
  * - 重定向：kathttp3 默认跟随（followRedirects，max 10）；
  * - host 改写：与 CdnHostRewriter 同一张表（vdownload.hembed.com → 1497203185.rsc.cdn77.org），
  *   vdownload-8 绝不改写（证书只有它自己）；
+ * - 按请求回落：H3 传输层打不开（不支持 H3 的源站如 vdownload-8、握手失败、超时）时，
+ *   改用 DefaultHttpDataSource（OkHttp/TCP）重开同一个 DataSpec；HTTP 状态码类错误
+ *   （非 2xx、Range 不满足）是服务器明确回答，不回落。
  * - 失败时抛 [HttpDataSource.HttpDataSourceException]，由 ExoPlayer 按既有逻辑处理；
  *   开关关掉时调用方回落 DefaultHttpDataSource（见 ExoPlayerKernel）。
  */
@@ -56,6 +60,10 @@ class KatHttp3DataSource(
 
     @Volatile
     private var call: KatHttp3Call? = null
+
+    /** 回落到 TCP 后用的 DefaultHttpDataSource；走 kathttp3 时为 null。 */
+    @Volatile
+    private var fallbackDataSource: DefaultHttpDataSource? = null
 
     @Volatile
     private var scope: CoroutineScope? = null
@@ -112,13 +120,24 @@ class KatHttp3DataSource(
         val url = rewriteHost(dataSpec.uri.toString())
         uri = Uri.parse(url)
         val headers = buildHeaders(dataSpec)
+        try {
+            return openViaKatHttp3(dataSpec, url, headers)
+        } catch (e: KatHttp3TransportException) {
+            // H3 传输层打不开（vdownload-8 这类不支持 H3 的源站、握手失败、超时）：
+            // Cronet 会自动回落 TCP，kathttp3 是纯 H3 没有这个能力，这里手动回落。
+            Log.i(TAG, "KatHttp3 open failed, fallback to OkHttp/TCP: $url (${e.message})")
+            closeQuietly()
+            return openViaFallback(dataSpec, headers)
+        }
+    }
+
+    private fun openViaKatHttp3(
+        dataSpec: DataSpec,
+        url: String,
+        headers: List<KatHttp3Header>,
+    ): Long {
         val client = KatHttp3MediaClient.getOrNull(context)
-            ?: throw HttpDataSource.HttpDataSourceException(
-                "KatHttp3 unavailable",
-                dataSpec,
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                HttpDataSource.HttpDataSourceException.TYPE_OPEN,
-            )
+            ?: throw KatHttp3TransportException("KatHttp3 unavailable")
         val request = KatHttp3Request(method = "GET", url = url, headers = headers)
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
@@ -133,40 +152,22 @@ class KatHttp3DataSource(
             collectorJob = newScope.launch { collectEvents(c, gen, latch, queue) }
         } catch (e: Exception) {
             closeQuietly()
-            throw HttpDataSource.HttpDataSourceException.createForIOException(
-                IOException(e),
-                dataSpec,
-                HttpDataSource.HttpDataSourceException.TYPE_OPEN,
-            )
+            throw KatHttp3TransportException(e)
         }
         // 等响应头（kathttp3 握手 + 首包，30 秒上限）。
         val gotHeaders = latch.await(HEADERS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         openErrorRef.get()?.let { error ->
             closeQuietly()
-            throw HttpDataSource.HttpDataSourceException.createForIOException(
-                IOException(error),
-                dataSpec,
-                HttpDataSource.HttpDataSourceException.TYPE_OPEN,
-            )
+            throw KatHttp3TransportException(error)
         }
         if (!gotHeaders) {
             closeQuietly()
-            throw HttpDataSource.HttpDataSourceException(
-                "KatHttp3 response headers timeout",
-                dataSpec,
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-                HttpDataSource.HttpDataSourceException.TYPE_OPEN,
-            )
+            throw KatHttp3TransportException("KatHttp3 response headers timeout")
         }
         val headersEvent = headersRef.get()
             ?: run {
                 closeQuietly()
-                throw HttpDataSource.HttpDataSourceException(
-                    "KatHttp3 no response headers",
-                    dataSpec,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    HttpDataSource.HttpDataSourceException.TYPE_OPEN,
-                )
+                throw KatHttp3TransportException("KatHttp3 no response headers")
             }
         responseCode = headersEvent.status
         responseHeaders = headersEvent.headers
@@ -202,8 +203,57 @@ class KatHttp3DataSource(
         return bytesRemaining
     }
 
+    /**
+     * H3 打不开时回落 TCP：用 DefaultHttpDataSource（OkHttp/TCP）重开同一个 DataSpec，
+     * Range 与请求头原样带过去（Range 由 DefaultHttpDataSource 按 DataSpec 自己补，
+     * 这里只传合并后的其他请求头）。成功后 read()/close() 都走它；再失败就如实抛错。
+     */
+    private fun openViaFallback(
+        dataSpec: DataSpec,
+        headers: List<KatHttp3Header>,
+    ): Long {
+        val props = HttpDataSource.RequestProperties()
+        for (header in headers) {
+            if (!header.name.equals("Range", ignoreCase = true)) {
+                props.set(header.name, header.value)
+            }
+        }
+        val factory = DefaultHttpDataSource.Factory()
+        factory.setDefaultRequestProperties(props)
+        val fallback = factory.createDataSource()
+        val length = try {
+            fallback.open(dataSpec)
+        } catch (e: Exception) {
+            try {
+                fallback.close()
+            } catch (_: Exception) {
+            }
+            throw e
+        }
+        fallbackDataSource = fallback
+        uri = fallback.uri
+        responseCode = fallback.responseCode
+        responseHeaders = fallback.responseHeaders
+        bytesRemaining = length
+        opened = true
+        transferStarted(dataSpec)
+        transferStartedFlag = true
+        Log.i(TAG, "fallback open tcp $uri status=$responseCode bytesRemaining=$bytesRemaining")
+        return bytesRemaining
+    }
+
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
+        // 回落到 TCP 后，读都走 DefaultHttpDataSource；它自己管剩余量与 EOF，
+        // 这里只把外层传输记账（带宽估算）同步一下。
+        fallbackDataSource?.let { fallback ->
+            val n = fallback.read(buffer, offset, length)
+            if (n > 0) {
+                if (bytesRemaining != LENGTH_UNSET) bytesRemaining -= n
+                bytesTransferred(n)
+            }
+            return n
+        }
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
         val chunk = currentChunk?.takeIf { currentChunkPos < it.size } ?: run {
             val next = try {
@@ -270,6 +320,11 @@ class KatHttp3DataSource(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         closeQuietly()
+        try {
+            fallbackDataSource?.close()
+        } catch (_: Exception) {
+        }
+        fallbackDataSource = null
         if (transferStartedFlag) {
             transferStartedFlag = false
             transferEnded()
@@ -300,6 +355,11 @@ class KatHttp3DataSource(
 
     /** 同一实例可多次 open()（seek 会复用），每次开流前把上一次的残留状态清掉，并换新门闩/队列。 */
     private fun resetPerOpenState() {
+        try {
+            fallbackDataSource?.close()
+        } catch (_: Exception) {
+        }
+        fallbackDataSource = null
         headersLatch = CountDownLatch(1)
         bodyQueue = LinkedBlockingQueue()
         headersRef.set(null)
@@ -410,4 +470,10 @@ class KatHttp3DataSource(
         /** 流结束哨兵：零长数组，正常分片不会是零长。 */
         private val EOF = ByteArray(0)
     }
+}
+
+/** kathttp3 传输层打不开（连接/握手/超时/客户端不可用），open() 捕获后回落 TCP。HTTP 状态码类错误不走这里。 */
+private class KatHttp3TransportException : IOException {
+    constructor(message: String) : super(message)
+    constructor(cause: Throwable) : super(cause)
 }
