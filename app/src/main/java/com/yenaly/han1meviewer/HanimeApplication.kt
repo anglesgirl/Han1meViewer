@@ -9,7 +9,6 @@ import androidx.core.app.NotificationManagerCompat
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.developer.crashx.config.CrashConfig
 import com.google.firebase.Firebase
 import com.google.firebase.analytics.analytics
@@ -23,6 +22,7 @@ import com.yenaly.han1meviewer.base.BaseApplication
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
+import com.yenaly.han1meviewer.logic.network.ech.CronetImageFetcher
 import com.yenaly.han1meviewer.ui.activity.MainActivity
 import com.yenaly.han1meviewer.ui.viewmodel.AppViewModel
 import com.yenaly.han1meviewer.util.HAnalytics
@@ -58,9 +58,13 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory {
             // 下载封面等非 Compose 场景统一走全局 ImageLoader，
             // 在这里挂上 HDns 与超时等网络配置；手动注册的组件排在
             // ServiceLoader 默认组件之前，会优先生效。
+            // 图片优先走 Cronet（H3，CDN77 已支持），失败回落 OkHttp；
+            // Cronet 的 DNS 走用户 DoH（HDns 解析出 IP 再钉给 Cronet），
+            // 不走手机系统 DNS。
             .components {
                 add(
-                    OkHttpNetworkFetcherFactory(
+                    CronetImageFetcher.Factory(
+                        context,
                         OkHttpClient.Builder()
                             .connectTimeout(5, TimeUnit.SECONDS)
                             .dns(HDns())
