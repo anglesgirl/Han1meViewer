@@ -211,9 +211,9 @@ dependencies {
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
-    implementation(libs.media3.datasource.cronet)
     implementation(libs.media3.datasource.okhttp)
-    implementation(libs.cronet.embedded)
+    // kathttp3：原生 H3（ngtcp2 + BoringSSL ECH），顶掉 Cronet（media3-datasource-cronet / cronet-embedded 已删）
+    implementation(libs.kathttp3)
 
     // firebase
 

@@ -123,8 +123,9 @@ object Preferences {
         )
 
     /**
-     * Media3 是否使用 Cronet。預設開啟（H3）；媒体 CDN 不支持 ECH，
-     * 指定节点 IP 时也不再走 ECH OkHttp，一律走 Cronet。
+     * 媒体是否使用 kathttp3（原生 H3，2026-11-29 起顶掉 Cronet）。預設開啟（H3）；
+     * 媒体 CDN 不支持 ECH，指定节点 IP 时也不再走 ECH OkHttp，一律走 kathttp3。
+     * 注意：SharedPreferences 的 key 仍复用旧的 "use_cronet"，避免存量用户设置丢失。
      */
     val useCronet: Boolean
         get() = preferenceSp.getBoolean(

@@ -18,7 +18,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.cronet.CronetDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -29,8 +28,8 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.yenaly.han1meviewer.Preferences
-import com.yenaly.han1meviewer.logic.network.ech.MediaCdnCronetEngine
-import org.chromium.net.CronetEngine
+import com.yenaly.han1meviewer.logic.network.ech.KatHttp3DataSource
+import com.yenaly.han1meviewer.logic.network.ech.KatHttp3MediaClient
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -284,23 +283,18 @@ class ExoPlayerKernel(
         } catch (_: Exception) {
             null
         }
-        // 视频走法（2026-11-28 用户定）：图片和视频都是 vdownload.hembed.com，
+        // 视频走法（2026-11-28 用户定，2026-11-29 Cronet 换 kathttp3）：图片和视频都是 vdownload.hembed.com，
         // 媒体 CDN 本身不支持 ECH，指定节点 IP 时也不再走 ECH OkHttp；
-        // useCronet 默认开，一律走 Cronet（H3），节点 IP 由 MediaCdnCronetEngine
-        // 钉给 Cronet（选区日本默认），vdownload-8 固定源站走 Cronet 默认 DNS。
+        // useCronet 默认开，一律走 kathttp3（原生 H3），节点 IP 由 KatHttp3MediaClient 的
+        // resolver（HDns，选区日本默认）解析，vdownload-8 固定源站走同一 resolver 的 DoH。
         val httpDataSourceFactory = if (Preferences.useCronet) {
             try {
-                val cronetEngine = MediaCdnCronetEngine.getOrNull(context)
-                    ?: CronetEngine.Builder(context)
-                        .enableHttp2(true)
-                        .enableQuic(true)
-                        .build()
-                CronetDataSource.Factory(
-                    cronetEngine,
-                    java.util.concurrent.Executors.newSingleThreadExecutor(),
-                )
+                // 先探一下 kathttp3 客户端能不能建起来，建不起来就直接走平台 HTTP（与旧 Cronet 分支同策略）。
+                KatHttp3MediaClient.getOrNull(context)
+                    ?: throw IllegalStateException("KatHttp3 unavailable")
+                KatHttp3DataSource.Factory(context)
             } catch (e: Exception) {
-                Log.w(TAG, "Cronet unavailable, using platform HTTP", e)
+                Log.w(TAG, "KatHttp3 unavailable, using platform HTTP", e)
                 DefaultHttpDataSource.Factory()
             }
         } else {
