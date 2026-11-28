@@ -1,6 +1,8 @@
 package com.yenaly.han1meviewer.logic.network
 
 import android.util.Log
+import com.yenaly.han1meviewer.HANIME_BACKUP_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.HANIME_MEDIA_CDN_HOST
 import com.yenaly.han1meviewer.HanimeConstants.HANIME_HOSTNAME
 import com.yenaly.han1meviewer.Preferences
 import okhttp3.Dns
@@ -93,6 +95,26 @@ class HDns : Dns {
         if (hostname == GETCHU_HOSTNAME) {
             return getchuIps.map {
                 InetAddress.getByAddress(hostname, InetAddress.getByName(it).address)
+            }
+        }
+
+        // 媒体 CDN 选区节点 IP：用户选了区域（或手动填了 IP）后，
+        // vdownload.hembed.com / 1497203185.rsc.cdn77.org 直接解析到指定节点。
+        // 图片和视频都是这个 host，选区对两者都生效。
+        val lowerHost = hostname.lowercase()
+        if (lowerHost == HANIME_MEDIA_CDN_HOST.lowercase() ||
+            lowerHost == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
+        ) {
+            val nodeIps = Preferences.mediaCdnNodeIps
+            if (nodeIps.isNotEmpty()) {
+                val addrs = nodeIps.mapNotNull {
+                    runCatching { InetAddress.getByName(it) }.getOrNull()
+                }
+                if (addrs.isNotEmpty()) {
+                    return addrs.map {
+                        InetAddress.getByAddress(hostname, it.address)
+                    }
+                }
             }
         }
 

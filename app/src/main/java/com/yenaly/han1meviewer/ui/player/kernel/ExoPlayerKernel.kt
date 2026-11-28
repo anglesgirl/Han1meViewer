@@ -19,7 +19,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cronet.CronetDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -29,11 +28,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
-import com.yenaly.han1meviewer.HANIME_BACKUP_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.HANIME_MEDIA_CDN_HOST
 import com.yenaly.han1meviewer.Preferences
-import com.yenaly.han1meviewer.logic.network.ech.echTransport
-import okhttp3.OkHttpClient
+import com.yenaly.han1meviewer.logic.network.ech.MediaCdnCronetEngine
 import org.chromium.net.CronetEngine
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -288,19 +284,17 @@ class ExoPlayerKernel(
         } catch (_: Exception) {
             null
         }
-        val useNodeIps = Preferences.mediaCdnNodeIps.isNotEmpty() &&
-                (host.equals(HANIME_MEDIA_CDN_HOST, ignoreCase = true) ||
-                        host.equals(HANIME_BACKUP_MEDIA_CDN_HOST, ignoreCase = true))
-        // Preserve the fork's transport routing: explicit CDN node IPs use the
-        // ECH-capable OkHttp transport first; otherwise Cronet is opt-in only.
-        val httpDataSourceFactory = if (useNodeIps) {
-            OkHttpDataSource.Factory(OkHttpClient.Builder().echTransport().build())
-        } else if (Preferences.useCronet) {
+        // 视频走法（2026-11-28 用户定）：图片和视频都是 vdownload.hembed.com，
+        // 媒体 CDN 本身不支持 ECH，指定节点 IP 时也不再走 ECH OkHttp；
+        // useCronet 默认开，一律走 Cronet（H3），节点 IP 由 MediaCdnCronetEngine
+        // 钉给 Cronet（选区日本默认），vdownload-8 固定源站走 Cronet 默认 DNS。
+        val httpDataSourceFactory = if (Preferences.useCronet) {
             try {
-                val cronetEngine = CronetEngine.Builder(context)
-                    .enableHttp2(true)
-                    .enableQuic(true)
-                    .build()
+                val cronetEngine = MediaCdnCronetEngine.getOrNull(context)
+                    ?: CronetEngine.Builder(context)
+                        .enableHttp2(true)
+                        .enableQuic(true)
+                        .build()
                 CronetDataSource.Factory(
                     cronetEngine,
                     java.util.concurrent.Executors.newSingleThreadExecutor(),

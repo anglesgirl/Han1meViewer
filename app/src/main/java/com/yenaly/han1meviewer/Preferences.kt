@@ -123,12 +123,13 @@ object Preferences {
         )
 
     /**
-     * Media3 是否使用 Cronet。預設關閉；指定媒體 CDN 節點 IP 時仍優先走 ECH OkHttp。
+     * Media3 是否使用 Cronet。預設開啟（H3）；媒体 CDN 不支持 ECH，
+     * 指定节点 IP 时也不再走 ECH OkHttp，一律走 Cronet。
      */
     val useCronet: Boolean
         get() = preferenceSp.getBoolean(
             SettingsPreferenceKeys.USE_CRONET,
-            false
+            true
         )
 
     val playerSpeed: Float
@@ -265,7 +266,7 @@ object Preferences {
         get() = preferenceSp.getBoolean(SettingsPreferenceKeys.USE_BACKUP_MEDIA_CDN, false)
 
     var mediaCdnRegion: String
-        get() = preferenceSp.getString(SettingsPreferenceKeys.MEDIA_CDN_REGION, "").orEmpty()
+        get() = preferenceSp.getString(SettingsPreferenceKeys.MEDIA_CDN_REGION, "日本").orEmpty()
         set(value) = preferenceSp.edit { putString(SettingsPreferenceKeys.MEDIA_CDN_REGION, value) }
 
     var mediaCdnCustomIp: String

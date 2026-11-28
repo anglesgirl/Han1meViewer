@@ -52,7 +52,7 @@ class CronetImageFetcher(
     override suspend fun fetch(): FetchResult {
         val rewritten = rewriteHost(url)
         val target = rewritten.toString()
-        val engine = CronetImageEngine.getOrNull(context)
+        val engine = MediaCdnCronetEngine.getOrNull(context)
         if (engine != null) {
             try {
                 return fetchViaCronet(engine, target)
@@ -169,8 +169,8 @@ class CronetImageFetcher(
     }
 }
 
-/** 图片专用 CronetEngine：开 QUIC（H3），图片 CDN 域名钉到用户 DoH 解析出的 IP。 */
-object CronetImageEngine {
+/** 媒体 CDN（图片 + 视频，vdownload.hembed.com）专用 CronetEngine：开 QUIC（H3），图片/视频 CDN 域名钉到选区节点 IP（或用户 DoH 解析出的 IP）。 */
+object MediaCdnCronetEngine {
     private const val TAG = "CronetImage"
 
     @Volatile
@@ -229,8 +229,10 @@ object CronetImageEngine {
         return builder.build()
     }
 
-    /** 用用户 DoH（HDns）解析图片 CDN 域名，拼 host_resolver_rules（MAP host ip）。 */
+    /** 用选区节点 IP（或用户 DoH）解析媒体 CDN 域名，拼 host_resolver_rules（MAP host ip）。 */
     private fun buildHostResolverRules(): String {
+        // 优先用选区节点 IP（HDns.lookup 对媒体 CDN host 已返回选区 IP）；
+        // 选区未指定时 HDns 走 DoH，同样返回干净 IP。
         val dns = HDns()
         val hosts = (CdnHostRewriter.ALTERNATE_HOSTS.keys + CdnHostRewriter.ALTERNATE_HOSTS.values)
             .map { it.lowercase() }
