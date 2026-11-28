@@ -213,11 +213,15 @@ object CronetImageEngine {
             options.put("HostResolverRules", host)
         }
 
+        // 注意：setExperimentalOptions 只在 ExperimentalCronetEngine.Builder 上有，
+        // 且 enableHttp2/enableQuic 等父类方法返回的是 CronetEngine.Builder，
+        // 链式调用会丢掉子类型导致 setExperimentalOptions 找不到。
+        // 所以先调 setExperimentalOptions，再用独立语句配其余项。
         val builder = ExperimentalCronetEngine.Builder(context.applicationContext)
-            .enableHttp2(true)
-            .enableQuic(true)
-            .enableBrotli(true)
-            .setExperimentalOptions(options.toString())
+        builder.setExperimentalOptions(options.toString())
+        builder.enableHttp2(true)
+        builder.enableQuic(true)
+        builder.enableBrotli(true)
         // 提示图片 CDN 支持 QUIC，首连就优先试 H3
         for (host in CdnHostRewriter.ALTERNATE_HOSTS.values) {
             builder.addQuicHint(host, 443, 443)
