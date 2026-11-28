@@ -42,7 +42,19 @@ class CdnHostRewriter : Interceptor {
         return chain.proceed(rewritten)
     }
 
-    private companion object {
+    companion object {
+
+        /**
+         * 是否为图片 CDN host（含原域名与备用域名）。
+         *
+         * CDN77 对这些 host 做 Referer 白名单校验：请求带了非白名单来源的 Referer
+         *（如 javchu.com 镜像页、Telegram 内嵌浏览器）直接 403，不带 Referer 则按
+         * 直接访问放行。WebView 透传请求头时应对这类 host 剥掉 Referer。
+         */
+        fun isImageCdnHost(host: String): Boolean {
+            val h = host.lowercase()
+            return ALTERNATE_HOSTS.containsKey(h) || ALTERNATE_HOSTS.containsValue(h)
+        }
 
         /**
          * 被封锁 host → 同一 CDN 的备用 host。

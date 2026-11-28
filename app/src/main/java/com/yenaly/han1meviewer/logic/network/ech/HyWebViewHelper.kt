@@ -220,6 +220,9 @@ object HyWebViewHelper {
             if (k.equals("Cookie", ignoreCase = true)) return@forEach
             if (k.equals("Host", ignoreCase = true)) return@forEach
             if (k.contains('\n') || k.contains('\r')) return@forEach
+            // 图片 CDN（CDN77）有 Referer 白名单：页面在非白名单域名（如 javchu.com
+            // 镜像）时透传的 Referer 会直接 403；不带 Referer 则按直接访问放行。
+            if (k.equals("Referer", ignoreCase = true) && CdnHostRewriter.isImageCdnHost(hostOf(url))) return@forEach
             builder.header(k, v)
         }
 
