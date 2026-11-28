@@ -212,10 +212,10 @@ class KatHttp3DataSource(
         dataSpec: DataSpec,
         headers: List<KatHttp3Header>,
     ): Long {
-        val props = HttpDataSource.RequestProperties()
+        val props = LinkedHashMap<String, String>()
         for (header in headers) {
             if (!header.name.equals("Range", ignoreCase = true)) {
-                props.set(header.name, header.value)
+                props[header.name] = header.value
             }
         }
         val factory = DefaultHttpDataSource.Factory()
