@@ -64,6 +64,7 @@ fun HomeSettingsScreen(
     onSearchGridColumnsConfigChange: (SearchGridColumnsConfig) -> Unit,
     onHorizontalCardCountConfigChange: (HorizontalCardCountConfig) -> Unit,
     onUseAnalyticsChange: (Boolean) -> Unit,
+    onUseCIUpdateChannelChange: (Boolean) -> Unit,
     onUseLockScreenChange: (Boolean) -> Unit,
     onThemeColorChange: (String) -> Unit,
     onPureBlackDarkModeChange: (Boolean) -> Unit,
@@ -507,6 +508,14 @@ fun HomeSettingsScreen(
                         summary = state.updateSummary,
                         iconRes = R.drawable.ic_baseline_update_24,
                         onClick = onCheckUpdate,
+                    )
+                }
+                item {
+                    SettingSwitchItem(
+                        title = stringResource(R.string.use_ci_update_channel),
+                        checked = state.useCIUpdateChannel,
+                        iconRes = R.drawable.ic_setting_ci,
+                        onCheckedChange = onUseCIUpdateChannelChange,
                     )
                 }
                 item {
