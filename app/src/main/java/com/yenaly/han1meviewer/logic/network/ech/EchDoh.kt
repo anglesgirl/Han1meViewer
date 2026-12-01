@@ -3,9 +3,9 @@ package com.yenaly.han1meviewer.logic.network.ech
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
-import com.yenaly.han1meviewer.HANIME_BACKUP_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.HANIME_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.Preferences
+import com.yenaly.han1meviewer.constant.HANIME_BACKUP_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.constant.HANIME_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.network.DohConfig
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl

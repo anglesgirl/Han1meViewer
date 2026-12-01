@@ -2,16 +2,16 @@ package com.yenaly.han1meviewer.logic.network
 
 import android.util.Log
 import com.yenaly.han1meviewer.BuildConfig
-import com.yenaly.han1meviewer.Preferences
+import com.yenaly.han1meviewer.constant.FirebaseConstants
+import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.exception.HUpdaterException
 import com.yenaly.han1meviewer.logic.model.github.CommitComparison
 import com.yenaly.han1meviewer.logic.model.github.Latest
 import com.yenaly.han1meviewer.logic.network.HUpdater.checkForUpdate
 import com.yenaly.han1meviewer.logic.network.HUpdater.injectUpdate
-import com.yenaly.han1meviewer.util.applicationContext
-import com.yenaly.han1meviewer.util.checkNeedUpdate
-import com.yenaly.han1meviewer.util.copyTo
-import com.yenaly.han1meviewer.util.runSuspendCatching
+import com.yenaly.han1meviewer.util.ext.applicationContext
+import com.yenaly.han1meviewer.util.file.copyTo
+import com.yenaly.han1meviewer.util.net.runSuspendCatching
 import okio.use
 import java.io.File
 import java.util.zip.ZipInputStream

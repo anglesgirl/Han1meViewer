@@ -1,10 +1,10 @@
 package com.yenaly.han1meviewer.logic.network
 
 import android.util.Log
-import com.yenaly.han1meviewer.HANIME_BACKUP_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.HANIME_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.HanimeConstants.HANIME_HOSTNAME
-import com.yenaly.han1meviewer.Preferences
+import com.yenaly.han1meviewer.constant.HANIME_BACKUP_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.constant.HANIME_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
+import com.yenaly.han1meviewer.logic.prefs.Preferences
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient

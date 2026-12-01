@@ -5,8 +5,8 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
-import com.yenaly.han1meviewer.HanimeConstants.HANIME_URL
-import com.yenaly.han1meviewer.USER_AGENT
+import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_URL
+import com.yenaly.han1meviewer.constant.USER_AGENT
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody

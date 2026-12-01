@@ -1,6 +1,6 @@
 package com.yenaly.han1meviewer.logic.network.ech
 
-import com.yenaly.han1meviewer.HanimeConstants.HANIME_HOSTNAME
+import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
 import java.util.Locale
 
 /**

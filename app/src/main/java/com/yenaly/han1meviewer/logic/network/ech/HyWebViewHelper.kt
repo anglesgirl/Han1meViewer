@@ -4,7 +4,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import com.yenaly.han1meviewer.HanimeConstants.HANIME_URL
+import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_URL
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
