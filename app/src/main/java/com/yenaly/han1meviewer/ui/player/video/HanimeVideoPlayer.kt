@@ -60,7 +60,7 @@ import coil3.compose.AsyncImage
 import com.yenaly.han1meviewer.Preferences
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.entity.HKeyframeEntity
-import com.yenaly.han1meviewer.ui.component.GlobalDialogs
+import com.yenaly.han1meviewer.ui.component.ConfirmDialog
 import com.yenaly.han1meviewer.ui.component.GlobalToasts
 import com.yenaly.han1meviewer.ui.component.animation.WalkingCatAnimation
 import com.yenaly.han1meviewer.ui.player.HanimePlayerController
@@ -136,7 +136,8 @@ fun HanimeVideoPlayer(
     // ---------------- 本地 UI 状态 ----------------
 
     /** 控件是否显示。 */
-    var showControls by remember { mutableStateOf(true) }
+    var controlsShown by remember { mutableStateOf(true) }
+    var wifiConfirmVisible by remember { mutableStateOf(false) }
 
     /** 手势锁定时锁按钮单独的显隐（锁定后单击只切换锁可见性）。 */
     var lockVisible by remember { mutableStateOf(true) }
@@ -197,18 +198,18 @@ fun HanimeVideoPlayer(
 
     // 控件自动隐藏：播放中且无弹窗/气泡/拖动时 3 秒后隐藏
     LaunchedEffect(
-        showControls,
+        controlsShown,
         uiState.state,
         currentSheet,
         bubble,
         sliderDragging,
         uiState.isGestureLocked,
     ) {
-        if (showControls && uiState.state == PlayerState.PLAYING &&
+        if (controlsShown && uiState.state == PlayerState.PLAYING &&
             currentSheet == null && bubble == null && !sliderDragging && !uiState.isGestureLocked
         ) {
             delay(3_000.milliseconds)
-            showControls = false
+            controlsShown = false
         }
     }
 
@@ -216,25 +217,30 @@ fun HanimeVideoPlayer(
     LaunchedEffect(controller) {
         controller.events.collect { event ->
             when (event) {
-                PlayerEvent.RequestWifiConfirmation -> {
-                    GlobalDialogs.show(
-                        GlobalDialogs.ConfirmRequest(
-                            title = view.context.getString(R.string.warning),
-                            message = view.context.getString(R.string.not_wifi_tips),
-                            confirmText = view.context.getString(R.string.not_wifi_confirm),
-                            dismissText = view.context.getString(R.string.cancel),
-                            onConfirm = { controller.confirmWifiAndPlay() },
-                        )
-                    )
-                }
+                PlayerEvent.RequestWifiConfirmation -> wifiConfirmVisible = true
 
                 is PlayerEvent.ShowResumeButton -> {
                     resumeVisible = true
                 }
             }
+
         }
     }
 
+
+    // 非 Wi-Fi 播放确认由页面状态驱动
+    ConfirmDialog(
+        visible = wifiConfirmVisible,
+        title = view.context.getString(R.string.warning),
+        message = view.context.getString(R.string.not_wifi_tips),
+        confirmText = view.context.getString(R.string.not_wifi_confirm),
+        dismissText = view.context.getString(R.string.cancel),
+        onConfirm = {
+            wifiConfirmVisible = false
+            controller.confirmWifiAndPlay()
+        },
+        onDismiss = { wifiConfirmVisible = false },
+    )
     // 「从头开始」5 秒后自动隐藏
     LaunchedEffect(resumeVisible) {
         if (resumeVisible) {
@@ -243,7 +249,7 @@ fun HanimeVideoPlayer(
         }
     }
 
-    val controlsVisible = showControls && !uiState.isGestureLocked
+    val controlsVisible = controlsShown && !uiState.isGestureLocked
     // 总时长：起播后走 ticker（progress），起播前回退到预加载回填的 uiState.durationMs
     val duration = progress.durationMs.takeIf { it > 0 } ?: uiState.durationMs
     val sliderValue = if (duration > 0) {
@@ -283,7 +289,7 @@ fun HanimeVideoPlayer(
         bubble = type
         bubblePreferAbove = preferAbove
         bubbleAnchor = anchorRectOf(coords)
-        showControls = true
+        controlsShown = true
     }
 
     Box(
@@ -303,7 +309,7 @@ fun HanimeVideoPlayer(
                     if (uiState.isGestureLocked) {
                         lockVisible = !lockVisible
                     } else {
-                        showControls = !showControls
+                        controlsShown = !controlsShown
                     }
                 },
                 onDoubleTap = {
@@ -366,7 +372,7 @@ fun HanimeVideoPlayer(
 
         // 3. 控件渐变衬底（跟随控件淡入淡出）
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsShown,
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -397,7 +403,7 @@ fun HanimeVideoPlayer(
 
         // 4. 顶栏：从上方滑入滑出 + 淡入淡出
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsShown,
             modifier = Modifier.align(Alignment.TopCenter),
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
@@ -413,7 +419,7 @@ fun HanimeVideoPlayer(
                     openBubble(PlayerSheetType.Speed, coords, preferAbove = false)
                 },
                 onKeyframeClick = {
-                    showControls = false
+                    controlsShown = false
                     currentSheet = PlayerSheetType.Keyframes
                 },
                 onKeyframeLongClick = { onAddHKeyframeAt(progress.positionMs) },
@@ -436,7 +442,7 @@ fun HanimeVideoPlayer(
         // 6. 中部控件（loading / 播放暂停）
         PlayerCenterArea(
             state = if (videoInfoLoading) PlayerState.PREPARING else uiState.state,
-            controlsVisible = controlsVisible,
+            controlsShown = controlsShown,
             onPlayClick = {
                 when {
                     // 视频信息尚未加载完成：无可播链接，且 loading 态下中键
@@ -455,7 +461,7 @@ fun HanimeVideoPlayer(
         // 7. 手势锁（全屏）
         AnimatedVisibility(
             visible = isFullscreen &&
-                    (if (uiState.isGestureLocked) lockVisible else controlsVisible),
+                    (if (uiState.isGestureLocked) lockVisible else controlsShown),
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             FilledIconButton(
@@ -485,7 +491,7 @@ fun HanimeVideoPlayer(
 
         // 8. 底栏：从下方滑入滑出 + 淡入淡出
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsShown,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
@@ -501,7 +507,7 @@ fun HanimeVideoPlayer(
                 isFullscreen = isFullscreen,
                 onProgressChange = { fraction ->
                     sliderDragging = true
-                    showControls = true
+                    controlsShown = true
                     sliderDragValue = fraction
                 },
                 onProgressChangeFinished = {
@@ -645,7 +651,7 @@ fun HanimeVideoPlayer(
 @Composable
 private fun PlayerCenterArea(
     state: PlayerState,
-    controlsVisible: Boolean,
+    controlsShown: Boolean,
     onPlayClick: () -> Unit,
     onPauseClick: () -> Unit,
     onRetry: () -> Unit,
@@ -695,7 +701,7 @@ private fun PlayerCenterArea(
 
             // 播放中：控件可见时显示小暂停键
             PlayerState.PLAYING -> {
-                if (controlsVisible) {
+                if (controlsShown) {
                     IconButton(onClick = onPauseClick) {
                         Icon(
                             imageVector = Icons.Outlined.Pause,

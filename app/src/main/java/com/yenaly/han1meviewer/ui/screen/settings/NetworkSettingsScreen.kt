@@ -1,5 +1,6 @@
 package com.yenaly.han1meviewer.ui.screen.settings
 
+import android.os.Parcelable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +38,7 @@ import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.network.DohConfig
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.ui.component.ChoiceDialog
+import com.yenaly.han1meviewer.ui.component.ConfirmDialog
 import com.yenaly.han1meviewer.ui.component.SettingNavigationItem
 import com.yenaly.han1meviewer.ui.component.SettingSwitchItem
 import com.yenaly.han1meviewer.ui.component.SettingsGroupTitle
@@ -47,6 +47,7 @@ import com.yenaly.han1meviewer.ui.preview.ComponentPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.parcelize.Parcelize
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -84,6 +85,18 @@ enum class ProxyTypeOption(val value: Int) {
     System(HProxySelector.TYPE_SYSTEM),
     Http(HProxySelector.TYPE_HTTP),
     Socks(HProxySelector.TYPE_SOCKS),
+}
+
+/** 网络设置页的编辑类对话框；同一时刻只会出现一个，可随配置变更保存。 */
+@Parcelize
+private sealed interface NetworkEditDialog : Parcelable {
+    @Parcelize data object Domain : NetworkEditDialog
+    @Parcelize data object Proxy : NetworkEditDialog
+    @Parcelize data object Doh : NetworkEditDialog
+    @Parcelize data object CustomHosts : NetworkEditDialog
+    @Parcelize data object CustomMirrorSite : NetworkEditDialog
+    @Parcelize data object Preset : NetworkEditDialog
+    @Parcelize data object MediaCdnRegion : NetworkEditDialog
 }
 
 @Composable
@@ -126,92 +139,88 @@ fun NetworkSettingsScreen(
     onApplyProxy: (Int, String, Int) -> Unit,
     onOpenApplyDeepLinks: () -> Unit,
 ) {
-    var showDomainDialog by rememberSaveable { mutableStateOf(false) }
-    var showProxyDialog by rememberSaveable { mutableStateOf(false) }
-    var showDohDialog by rememberSaveable { mutableStateOf(false) }
-    var showCustomHostsDialog by rememberSaveable { mutableStateOf(false) }
-    var showCustomMirrorSiteDialog by rememberSaveable { mutableStateOf(false) }
-    var showMediaCdnRegionDialog by rememberSaveable { mutableStateOf(false) }
+    // 本页编辑类对话框互斥，用一个可保存的 sealed 状态代替一组布尔
+    var dialog by rememberSaveable { mutableStateOf<NetworkEditDialog?>(null) }
 
-    if (showDomainDialog) {
+    if (dialog == NetworkEditDialog.Domain) {
         NetworkChoiceDialog(
             title = stringResource(R.string.domain_name),
             selectedValue = state.domainName,
             options = domainOptions,
-            onDismiss = { showDomainDialog = false },
+            onDismiss = { dialog = null },
             onSelect = {
-                showDomainDialog = false
+                dialog = null
                 onDomainChange(it)
             },
         )
     }
 
-    if (showProxyDialog) {
+    if (dialog == NetworkEditDialog.Proxy) {
         ProxyDialog(
             initialType = proxyType,
             initialIp = proxyIp,
             initialPort = proxyPort,
-            onDismiss = { showProxyDialog = false },
+            onDismiss = { dialog = null },
             onConfirm = { type, ip, port ->
-                showProxyDialog = false
+                dialog = null
                 onApplyProxy(type, ip, port)
             },
         )
     }
 
-    if (showDohDialog) {
+    if (dialog == NetworkEditDialog.Doh) {
         DohDialog(
             enabled = dohEnabled,
             preset = dohPreset,
             customUrl = dohCustomUrl,
             bootstrapIps = dohBootstrapIps,
             timeoutSeconds = dohTimeoutSeconds,
-            onDismiss = { showDohDialog = false },
+            onDismiss = { dialog = null },
             onConfirm = { enabled, preset, url, bootstrapIps, timeout ->
-                showDohDialog = false
+                dialog = null
                 onSaveDohSettings(enabled, preset, url, bootstrapIps, timeout)
             },
         )
     }
 
-    if (showCustomHostsDialog) {
+    if (dialog == NetworkEditDialog.CustomHosts) {
         CustomHostsDialog(
             currentData = customHostsData,
-            onDismiss = { showCustomHostsDialog = false },
+            onDismiss = { dialog = null },
             onConfirm = { data ->
-                showCustomHostsDialog = false
+                dialog = null
                 onSaveCustomHosts(data)
             },
         )
     }
 
-    if (showCustomMirrorSiteDialog) {
+    if (dialog == NetworkEditDialog.CustomMirrorSite) {
         CustomMirrorSiteDialog(
             enabled = useCustomMirrorSite,
             currentUrl = customMirrorSite,
             appendPath = appendCustomMirrorPath,
             testResult = customMirrorTestResult,
             isTesting = isCustomMirrorTesting,
-            onDismiss = { showCustomMirrorSiteDialog = false },
+            onDismiss = { dialog = null },
             onConfirm = { enabled, url, appendPath ->
-                showCustomMirrorSiteDialog = false
+                dialog = null
                 onSaveCustomMirrorSite(enabled, url, appendPath)
             },
             onTest = onTestCustomMirrorSite,
         )
     }
 
-    if (showMediaCdnRegionDialog) {
+    if (dialog == NetworkEditDialog.MediaCdnRegion) {
         MediaCdnRegionDialog(
             selectedRegion = state.mediaCdnRegion,
             customIp = state.mediaCdnCustomIp,
-            onDismiss = { showMediaCdnRegionDialog = false },
+            onDismiss = { dialog = null },
             onSelectRegion = { region ->
-                showMediaCdnRegionDialog = false
+                dialog = null
                 onMediaCdnRegionChange(region)
             },
             onSaveCustomIp = { ip ->
-                showMediaCdnRegionDialog = false
+                dialog = null
                 onMediaCdnCustomIpSave(ip)
             },
         )
@@ -243,7 +252,7 @@ fun NetworkSettingsScreen(
                 title = stringResource(R.string.domain_name),
                 valueText = state.domainDisplay,
                 iconRes = R.drawable.baseline_domain_24,
-                onClick = { showDomainDialog = true },
+                onClick = { dialog = NetworkEditDialog.Domain },
             )
         }
 
@@ -252,7 +261,7 @@ fun NetworkSettingsScreen(
                 title = stringResource(R.string.custom_mirror_site),
                 summary = if (useCustomMirrorSite && customMirrorSite.isNotBlank()) customMirrorSite else stringResource(R.string.custom_mirror_site_hint),
                 iconRes = R.drawable.baseline_domain_24,
-                onClick = { showCustomMirrorSiteDialog = true },
+                onClick = { dialog = NetworkEditDialog.CustomMirrorSite },
             )
         }
 
@@ -261,7 +270,7 @@ fun NetworkSettingsScreen(
                 title = stringResource(R.string.proxy),
                 summary = state.proxySummary,
                 iconRes = R.drawable.baseline_vpn_24,
-                onClick = { showProxyDialog = true },
+                onClick = { dialog = NetworkEditDialog.Proxy },
             )
         }
 
@@ -270,7 +279,7 @@ fun NetworkSettingsScreen(
                 title = stringResource(R.string.media_cdn_region),
                 valueText = state.mediaCdnRegionSummary,
                 iconRes = R.drawable.baseline_domain_24,
-                onClick = { showMediaCdnRegionDialog = true },
+                onClick = { dialog = NetworkEditDialog.MediaCdnRegion },
             )
         }
 
@@ -301,7 +310,7 @@ fun NetworkSettingsScreen(
                 title = stringResource(R.string.custom_hosts),
                 summary = if (customHostsData.isBlank()) stringResource(R.string.custom_hosts_empty_summary) else customHostsData.take(60),
                 iconRes = R.drawable.baseline_edit_24,
-                onClick = { showCustomHostsDialog = true },
+                onClick = { dialog = NetworkEditDialog.CustomHosts },
             )
         }
 
@@ -310,7 +319,7 @@ fun NetworkSettingsScreen(
                 title = stringResource(R.string.use_doh),
                 summary = state.dohSummary,
                 iconRes = R.drawable.baseline_doh_24,
-                onClick = { showDohDialog = true },
+                onClick = { dialog = NetworkEditDialog.Doh },
             )
         }
 
@@ -503,10 +512,18 @@ private fun ProxyDialog(
         mutableStateOf(initialPort.takeIf { it >= 0 }?.toString().orEmpty())
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.proxy)) },
-        text = {
+    ConfirmDialog(
+        visible = true,
+        title = stringResource(R.string.proxy),
+        message = null,
+        confirmText = stringResource(R.string.confirm),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = {
+                    onConfirm(selectedType.value, ip, portText.toIntOrNull() ?: -1)
+                },
+        onDismiss = { onDismiss() },
+        cancelable = true,
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProxyTypeOption.entries.forEach { option ->
                     Row(
@@ -552,20 +569,6 @@ private fun ProxyDialog(
                 )
             }
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(selectedType.value, ip, portText.toIntOrNull() ?: -1)
-                }
-            ) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
     )
 }
 
@@ -575,10 +578,16 @@ private fun DelayTestDialog(
     results: List<DelayResultUi>,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.current_node_latency)) },
-        text = {
+    ConfirmDialog(
+        visible = true,
+        title = stringResource(R.string.current_node_latency),
+        message = null,
+        confirmText = stringResource(R.string.confirm),
+        dismissText = null,
+        onConfirm = { onDismiss() },
+        onDismiss = { onDismiss() },
+        cancelable = true,
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = currentHost,
@@ -610,12 +619,6 @@ private fun DelayTestDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {},
     )
 }
 
@@ -625,10 +628,16 @@ private fun DohTestDialog(
     results: List<DohTestResultUi>,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.doh_test_result)) },
-        text = {
+    ConfirmDialog(
+        visible = true,
+        title = stringResource(R.string.doh_test_result),
+        message = null,
+        confirmText = stringResource(R.string.confirm),
+        dismissText = null,
+        onConfirm = { onDismiss() },
+        onDismiss = { onDismiss() },
+        cancelable = true,
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = currentHost,
@@ -666,12 +675,6 @@ private fun DohTestDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {},
     )
 }
 
@@ -686,31 +689,46 @@ private fun DohDialog(
     onConfirm: (Boolean, String, String, String, Int) -> Unit,
 ) {
     var dohEnabled by rememberSaveable(enabled) { mutableStateOf(enabled) }
+    // 预设选择框是该对话框内部唯一的子对话框，沿用页面级 sealed 状态
+    var presetDialog by rememberSaveable { mutableStateOf<NetworkEditDialog?>(null) }
     var presetValue by rememberSaveable(preset) {
         mutableStateOf(preset.ifBlank { DohConfig.presets.first().key })
     }
     var customValue by rememberSaveable(customUrl) { mutableStateOf(customUrl) }
     var bootstrapValue by rememberSaveable(bootstrapIps) { mutableStateOf(bootstrapIps) }
     var timeoutValue by rememberSaveable(timeoutSeconds) { mutableStateOf(timeoutSeconds.toString()) }
-    var showPresetDialog by rememberSaveable { mutableStateOf(false) }
 
-    if (showPresetDialog) {
+    if (presetDialog == NetworkEditDialog.Preset) {
         NetworkChoiceDialog(
             title = stringResource(R.string.doh_preset),
             selectedValue = presetValue,
             options = DohConfig.presets.map { it.title to it.key } + (stringResource(R.string.custom) to "custom"),
-            onDismiss = { showPresetDialog = false },
+            onDismiss = { presetDialog = null },
             onSelect = {
                 presetValue = it
-                showPresetDialog = false
+                presetDialog = null
             },
         )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.doh_settings)) },
-        text = {
+    ConfirmDialog(
+        visible = true,
+        title = stringResource(R.string.doh_settings),
+        message = null,
+        confirmText = stringResource(R.string.confirm),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = {
+                onConfirm(
+                    dohEnabled,
+                    presetValue,
+                    customValue.trim(),
+                    bootstrapValue.trim(),
+                    timeoutValue.toIntOrNull()?.coerceIn(1, 60) ?: 10,
+                )
+            },
+        onDismiss = { onDismiss() },
+        cancelable = true,
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier
@@ -729,7 +747,7 @@ private fun DohDialog(
                     valueText = DohConfig.presets.firstOrNull { it.key == presetValue }?.title
                         ?: stringResource(R.string.custom),
                     iconRes = R.drawable.baseline_domain_24,
-                    onClick = { showPresetDialog = true },
+                    onClick = { presetDialog = NetworkEditDialog.Preset },
                 )
 
                 OutlinedTextField(
@@ -758,24 +776,6 @@ private fun DohDialog(
                 )
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                onConfirm(
-                    dohEnabled,
-                    presetValue,
-                    customValue.trim(),
-                    bootstrapValue.trim(),
-                    timeoutValue.toIntOrNull()?.coerceIn(1, 60) ?: 10,
-                )
-            }) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
     )
 }
 
@@ -787,10 +787,16 @@ private fun CustomHostsDialog(
 ) {
     var text by rememberSaveable(currentData) { mutableStateOf(currentData) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.custom_hosts)) },
-        text = {
+    ConfirmDialog(
+        visible = true,
+        title = stringResource(R.string.custom_hosts),
+        message = null,
+        confirmText = stringResource(R.string.confirm),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = { onConfirm(text.trim()) },
+        onDismiss = { onDismiss() },
+        cancelable = true,
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = text,
@@ -800,16 +806,6 @@ private fun CustomHostsDialog(
                     singleLine = true,
                     supportingText = { Text(stringResource(R.string.custom_hosts_format)) },
                 )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text.trim()) }) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
             }
         },
     )
@@ -830,10 +826,16 @@ private fun CustomMirrorSiteDialog(
     var text by rememberSaveable(currentUrl) { mutableStateOf(currentUrl) }
     var appendPathToApi by rememberSaveable(appendPath) { mutableStateOf(appendPath) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.custom_mirror_site)) },
-        text = {
+    ConfirmDialog(
+        visible = true,
+        title = stringResource(R.string.custom_mirror_site),
+        message = null,
+        confirmText = stringResource(R.string.confirm),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = { onConfirm(customEnabled, text.trim(), appendPathToApi) },
+        onDismiss = { onDismiss() },
+        cancelable = true,
+        content = {
             Column(
                 modifier = Modifier
                     .heightIn(max = 520.dp)
@@ -899,16 +901,6 @@ private fun CustomMirrorSiteDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(customEnabled, text.trim(), appendPathToApi) }) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
             }
         },
     )
