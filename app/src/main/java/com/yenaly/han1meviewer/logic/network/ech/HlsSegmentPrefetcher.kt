@@ -8,9 +8,9 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.CacheWriter
-import androidx.media3.datasource.cache.DefaultCacheKeyFactory
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -48,10 +48,17 @@ class HlsSegmentPrefetcher(
     headers: Map<String, String>,
 ) {
 
-    private val upstreamFactory: OkHttpDataSource.Factory =
-        OkHttpDataSource.Factory(okHttpClient).apply {
-            setDefaultRequestProperties(headers)
-        }
+    /** 预取下载用的 CacheDataSource 工厂：读穿缓存、未命中走 OkHttp/H2 上游并写缓存。 */
+    private val cacheDataSourceFactory: CacheDataSource.Factory =
+        CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(
+                OkHttpDataSource.Factory(okHttpClient).apply {
+                    setDefaultRequestProperties(headers)
+                },
+            )
+            .setCacheKeyFactory(CacheKeyFactory.DEFAULT)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
     private val executor: ExecutorService = Executors.newFixedThreadPool(THREAD_COUNT)
 
@@ -161,9 +168,11 @@ class HlsSegmentPrefetcher(
         }
         executor.execute {
             try {
-                val dataSpec = DataSpec(Uri.parse(url), 0, C.LENGTH_UNSET)
-                val upstream = upstreamFactory.createDataSource()
-                CacheWriter(cache, DefaultCacheKeyFactory(), dataSpec, upstream, null).cache()
+                val dataSpec = DataSpec(Uri.parse(url), 0, C.LENGTH_UNSET.toLong())
+                // Media3 1.11.0 的 CacheWriter 吃的是 CacheDataSource（不是 Cache +
+                // DataSource）：读穿它，未命中走上游、读到的字节顺手写进缓存。
+                val cacheDataSource = cacheDataSourceFactory.createDataSource()
+                CacheWriter(cacheDataSource, dataSpec, null, null).cache()
                 synchronized(this) {
                     prefetched.add(url)
                 }
@@ -215,7 +224,7 @@ class HlsSegmentPrefetcher(
  *
  * SimpleCache 同一个目录只能有一个实例，多建会冲突，所以这里单例持有、
  * 随应用生命周期存在、不主动 release。LRU 上限 256MB，旧分片自动淘汰。
- * 缓存键默认就是分片 URL（DefaultCacheKeyFactory），预取写入与
+ * 缓存键默认就是分片 URL（CacheKeyFactory.DEFAULT），预取写入与
  * CacheDataSource 读取用同一把键，命中才对得上。
  */
 object HlsCache {

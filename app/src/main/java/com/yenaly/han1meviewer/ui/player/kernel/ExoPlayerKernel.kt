@@ -18,7 +18,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.DefaultCacheKeyFactory
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -345,7 +345,7 @@ class ExoPlayerKernel(
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(HlsCache.get(context))
                 .setUpstreamDataSourceFactory(prefetchFactory)
-                .setCacheKeyFactory(DefaultCacheKeyFactory())
+                .setCacheKeyFactory(CacheKeyFactory.DEFAULT)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             DefaultDataSource.Factory(context, cacheFactory)
         } else {
