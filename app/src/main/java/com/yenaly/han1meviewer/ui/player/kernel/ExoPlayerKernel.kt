@@ -17,6 +17,8 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.DefaultCacheKeyFactory
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -30,6 +32,9 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.yenaly.han1meviewer.Preferences
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
+import com.yenaly.han1meviewer.logic.network.ech.HlsCache
+import com.yenaly.han1meviewer.logic.network.ech.HlsPrefetchDataSource
+import com.yenaly.han1meviewer.logic.network.ech.HlsSegmentPrefetcher
 import com.yenaly.han1meviewer.logic.network.ech.KatHttp3DataSource
 import com.yenaly.han1meviewer.logic.network.ech.KatHttp3MediaClient
 import com.yenaly.han1meviewer.logic.network.ech.ParallelRangeDataSource
@@ -120,6 +125,10 @@ class ExoPlayerKernel(
 
     @Volatile
     private var _exoPlayer: ExoPlayer? = null
+
+    /** 本轮 HLS 播放的预取器（只 m3u8 用；MP4 用 ParallelRange，不共用）。 */
+    @Volatile
+    private var hlsPrefetcher: HlsSegmentPrefetcher? = null
 
     /** release 后置位，防止已 post 未构建的播放器泄漏。 */
     @Volatile
@@ -310,9 +319,35 @@ class ExoPlayerKernel(
         // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令）：
         // 底层仍是 OkHttp/H2（HDns + CdnHostRewriter），与 H2 视频源同一配置；
         // 不走 kathttp3（H3/QUIC 在 CDN77 下不稳）。m3u8（HLS）不走这里，
-        // 分片并行是另一套（javbrowser 那边做），这里保持原样。
+        // 分片并行是另一套（见下）。
+        // HLS（m3u8）走分片并行预取（2026-12-05，用户令，javchu 站是 m3u8）：
+        // 播到第 i 个分片时 3 线程并行下 i+1..i+3 进磁盘缓存（SimpleCache），
+        // 播放器随后请求直接读缓存。链路：DefaultDataSource → CacheDataSource
+        // （命中读缓存、未命中走上游）→ HlsPrefetchDataSource（只观测请求、
+        // 通知预取器，不改字节）→ OkHttp/H2 或 kathttp3（与原来一致）。
+        // 预取失败不影响播放（CacheDataSource 未命中会自己向上游再取）。
         val dataSourceFactory = if (isHls) {
-            DefaultDataSource.Factory(context, httpDataSourceFactory)
+            try {
+                hlsPrefetcher?.release()
+            } catch (_: Exception) {
+            }
+            val prefetcher = HlsSegmentPrefetcher(
+                context,
+                okHttpH2Client(),
+                HlsCache.get(context),
+                request.headers,
+            )
+            hlsPrefetcher = prefetcher
+            val prefetchFactory = HlsPrefetchDataSource.Factory(
+                httpDataSourceFactory,
+                prefetcher,
+            ).setDefaultRequestProperties(request.headers)
+            val cacheFactory = CacheDataSource.Factory()
+                .setCache(HlsCache.get(context))
+                .setUpstreamDataSourceFactory(prefetchFactory)
+                .setCacheKeyFactory(DefaultCacheKeyFactory())
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            DefaultDataSource.Factory(context, cacheFactory)
         } else {
             DefaultDataSource.Factory(
                 context,
@@ -430,6 +465,12 @@ class ExoPlayerKernel(
         _exoPlayer = null
         videoWidth = 0
         videoHeight = 0
+        // HLS 预取器随播放器一起停：关线程池、清本轮状态（磁盘缓存是单例，不动）。
+        try {
+            hlsPrefetcher?.release()
+        } catch (_: Exception) {
+        }
+        hlsPrefetcher = null
         if (handler == null || thread == null) {
             player?.release()
             return
