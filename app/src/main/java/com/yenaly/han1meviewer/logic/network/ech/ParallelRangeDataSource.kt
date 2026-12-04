@@ -5,7 +5,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
@@ -252,6 +251,70 @@ class ParallelRangeDataSource(
         }
     }
 
+    /**
+     * 并行下载中途失败/超时：停掉并行、删临时文件，从当前读位置（basePosition +
+     * readPos）起用单线程 OkHttp 续下，之后 read() 全部走 fallback。
+     * 返回本次 read() 应给播放器的数据（直接从 fallback 读一笔）。
+     */
+    private fun switchToFallbackAndRead(buffer: ByteArray, offset: Int, length: Int): Int {
+        val spec = requireDataSpec()
+        val fallback = synchronized(progressLock) {
+            fallbackDataSource?.let { return it.read(buffer, offset, length) }
+            // 停并行、清临时文件（注意：不能调 close()，它会置 closed=true 导致
+            // 整个 DataSource 认为已关闭；这里只停下载线程与文件）。
+            try {
+                executor?.shutdownNow()
+            } catch (_: Exception) {
+            }
+            executor = null
+            try {
+                tempRaf?.close()
+            } catch (_: Exception) {
+            }
+            tempRaf = null
+            try {
+                tempFile?.delete()
+            } catch (_: Exception) {
+            }
+            tempFile = null
+            val factory = OkHttpDataSource.Factory(okHttpClient)
+            val props = LinkedHashMap<String, String>()
+            props.putAll(defaultRequestProperties.snapshot)
+            props.putAll(requestProperties.snapshot)
+            factory.setDefaultRequestProperties(props)
+            val ds = factory.createDataSource()
+            val resumeSpec = spec.buildUpon()
+                .setPosition(spec.position + readPos)
+                .setLength(if (bytesRemaining == LENGTH_UNSET) LENGTH_UNSET else bytesRemaining)
+                .build()
+            try {
+                ds.open(resumeSpec)
+            } catch (e: Exception) {
+                try {
+                    ds.close()
+                } catch (_: Exception) {
+                }
+                throw HttpDataSource.HttpDataSourceException.createForIOException(
+                    IOException(e),
+                    spec,
+                    HttpDataSource.HttpDataSourceException.TYPE_READ,
+                )
+            }
+            fallbackDataSource = ds
+            uri = ds.uri
+            responseCode = ds.responseCode
+            responseHeaders = ds.responseHeaders
+            ds
+        }
+        val n = fallback.read(buffer, offset, length)
+        if (n > 0) {
+            readPos += n
+            if (bytesRemaining != LENGTH_UNSET) bytesRemaining -= n
+            bytesTransferred(n)
+        }
+        return n
+    }
+
     private fun openViaFallback(dataSpec: DataSpec): Long {
         val factory = OkHttpDataSource.Factory(okHttpClient)
         val props = LinkedHashMap<String, String>()
@@ -297,21 +360,17 @@ class ParallelRangeDataSource(
         synchronized(progressLock) {
             while (!isAvailable(readPos, readPos + toRead)) {
                 downloadError.get()?.let { error ->
-                    throw HttpDataSource.HttpDataSourceException.createForIOException(
-                        IOException(error),
-                        requireDataSpec(),
-                        HttpDataSource.HttpDataSourceException.TYPE_READ,
-                    )
+                    // 并行下载失败（比如某段 Range 被拒）：不要直接抛错杀播放，
+                    // 回落单线程 OkHttp 从当前读位置续下（网页就是单线程，能播）。
+                    Log.i(TAG, "parallel download failed, fallback to single-thread: ${error.message}")
+                    return switchToFallbackAndRead(buffer, offset, length)
                 }
                 if (closed.get()) return C.RESULT_END_OF_INPUT
                 val remaining = deadline - System.nanoTime()
                 if (remaining <= 0) {
-                    throw HttpDataSource.HttpDataSourceException(
-                        "ParallelRange read timeout",
-                        requireDataSpec(),
-                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-                        HttpDataSource.HttpDataSourceException.TYPE_READ,
-                    )
+                    // 等数据超时：并行可能卡住了，同样回落单线程续下。
+                    Log.i(TAG, "parallel read timeout, fallback to single-thread")
+                    return switchToFallbackAndRead(buffer, offset, length)
                 }
                 try {
                     progressLock.wait(TimeUnit.NANOSECONDS.toMillis(remaining))
