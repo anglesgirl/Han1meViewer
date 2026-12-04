@@ -123,14 +123,16 @@ object Preferences {
         )
 
     /**
-     * 媒体是否使用 kathttp3（原生 H3，2026-11-29 起顶掉 Cronet）。預設開啟（H3）；
-     * 媒体 CDN 不支持 ECH，指定节点 IP 时也不再走 ECH OkHttp，一律走 kathttp3。
+     * 媒体是否使用 kathttp3（原生 H3，2026-11-29 起顶掉 Cronet）。
+     * 2026-12-05 改回默认关闭（H2）：H3（QUIC）在差网络（CDN77）下不稳、
+     * 好多片子播不出来，视频改走 OkHttp/TCP（H2，ALPN；不支持 H2 时降到 HTTP/1.1），
+     * host 照样改写到 CDN77（见 ExoPlayerKernel.okHttpH2DataSourceFactory）。
      * 注意：SharedPreferences 的 key 仍复用旧的 "use_cronet"，避免存量用户设置丢失。
      */
     val useCronet: Boolean
         get() = preferenceSp.getBoolean(
             SettingsPreferenceKeys.USE_CRONET,
-            true
+            false
         )
 
     val playerSpeed: Float

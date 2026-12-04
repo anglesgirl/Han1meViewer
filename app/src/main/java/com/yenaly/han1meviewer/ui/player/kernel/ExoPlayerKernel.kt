@@ -17,7 +17,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -28,8 +28,11 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.yenaly.han1meviewer.Preferences
+import com.yenaly.han1meviewer.logic.network.HDns
+import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
 import com.yenaly.han1meviewer.logic.network.ech.KatHttp3DataSource
 import com.yenaly.han1meviewer.logic.network.ech.KatHttp3MediaClient
+import okhttp3.OkHttpClient
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -283,22 +286,24 @@ class ExoPlayerKernel(
         } catch (_: Exception) {
             null
         }
-        // 视频走法（2026-11-28 用户定，2026-11-29 Cronet 换 kathttp3）：图片和视频都是 vdownload.hembed.com，
-        // 媒体 CDN 本身不支持 ECH，指定节点 IP 时也不再走 ECH OkHttp；
-        // useCronet 默认开，一律走 kathttp3（原生 H3），节点 IP 由 KatHttp3MediaClient 的
-        // resolver（HDns，选区日本默认）解析，vdownload-8 固定源站走同一 resolver 的 DoH。
+        // 视频走法（2026-11-28 用户定，2026-11-29 Cronet 换 kathttp3；2026-12-05 改回 H2）：
+        // 图片和视频都是 vdownload.hembed.com，媒体 CDN 本身不支持 ECH；
+        // H3（kathttp3/QUIC）在差网络下不稳、好多片子播不出来，改回 H2（OkHttp/TCP）：
+        // TCP 走 H2（ALPN，CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
+        // 注意不能用裸 DefaultHttpDataSource（HttpURLConnection），它不走 CdnHostRewriter，
+        // vdownload.hembed.com 会被移动按 SNI 封掉；H2 这路必须用 OkHttp + CdnHostRewriter + HDns。
         val httpDataSourceFactory = if (Preferences.useCronet) {
             try {
-                // 先探一下 kathttp3 客户端能不能建起来，建不起来就直接走平台 HTTP（与旧 Cronet 分支同策略）。
+                // 先探一下 kathttp3 客户端能不能建起来，建不起来就直接走 OkHttp/H2。
                 KatHttp3MediaClient.getOrNull(context)
                     ?: throw IllegalStateException("KatHttp3 unavailable")
                 KatHttp3DataSource.Factory(context)
             } catch (e: Exception) {
-                Log.w(TAG, "KatHttp3 unavailable, using platform HTTP", e)
-                DefaultHttpDataSource.Factory()
+                Log.w(TAG, "KatHttp3 unavailable, using OkHttp/H2", e)
+                okHttpH2DataSourceFactory()
             }
         } else {
-            DefaultHttpDataSource.Factory()
+            okHttpH2DataSourceFactory()
         }.setDefaultRequestProperties(request.headers)
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         Log.i(TAG, "media source host=${host ?: "unknown"}")
@@ -324,6 +329,23 @@ class ExoPlayerKernel(
         Log.i(TAG, "buildPlayer done, pendingSurface=$pendingSurface")
         mainHandler.post { listener?.onPreparing() }
         return player
+    }
+
+    /**
+     * H2/TCP 视频源（2026-12-05，用户令改回 H2）：OkHttp + HDns + CdnHostRewriter。
+     * H3（kathttp3/QUIC）在差网络（CDN77）下不稳、好多片子播不出来，改走 TCP：
+     * OkHttp 默认 ALPN 谈 H2（CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
+     * host 照样改写到 CDN77（CdnHostRewriter），绕移动 SNI 封锁；DNS 走 HDns
+     * （选区节点 IP）。媒体 CDN 不支持 ECH，这里不挂 ECH 传输层。
+     */
+    private fun okHttpH2DataSourceFactory(): androidx.media3.datasource.HttpDataSource.Factory {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .dns(HDns())
+            .addInterceptor(CdnHostRewriter())
+            .build()
+        return OkHttpDataSource.Factory(client)
     }
 
     override fun start() {
