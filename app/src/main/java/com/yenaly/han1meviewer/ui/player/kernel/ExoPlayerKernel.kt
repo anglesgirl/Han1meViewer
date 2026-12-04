@@ -32,6 +32,7 @@ import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
 import com.yenaly.han1meviewer.logic.network.ech.KatHttp3DataSource
 import com.yenaly.han1meviewer.logic.network.ech.KatHttp3MediaClient
+import com.yenaly.han1meviewer.logic.network.ech.ParallelRangeDataSource
 import okhttp3.OkHttpClient
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -305,9 +306,22 @@ class ExoPlayerKernel(
         } else {
             okHttpH2DataSourceFactory()
         }.setDefaultRequestProperties(request.headers)
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        val isHls = url.contains(".m3u8")
+        // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令）：
+        // 底层仍是 OkHttp/H2（HDns + CdnHostRewriter），与 H2 视频源同一配置；
+        // 不走 kathttp3（H3/QUIC 在 CDN77 下不稳）。m3u8（HLS）不走这里，
+        // 分片并行是另一套（javbrowser 那边做），这里保持原样。
+        val dataSourceFactory = if (isHls) {
+            DefaultDataSource.Factory(context, httpDataSourceFactory)
+        } else {
+            DefaultDataSource.Factory(
+                context,
+                ParallelRangeDataSource.Factory(context, okHttpH2Client())
+                    .setDefaultRequestProperties(request.headers),
+            )
+        }
         Log.i(TAG, "media source host=${host ?: "unknown"}")
-        val mediaSource = if (url.contains(".m3u8")) {
+        val mediaSource = if (isHls) {
             HlsMediaSource.Factory(dataSourceFactory)
                 .createMediaSource(MediaItem.fromUri(url))
         } else {
@@ -339,13 +353,17 @@ class ExoPlayerKernel(
      * （选区节点 IP）。媒体 CDN 不支持 ECH，这里不挂 ECH 传输层。
      */
     private fun okHttpH2DataSourceFactory(): androidx.media3.datasource.HttpDataSource.Factory {
-        val client = OkHttpClient.Builder()
+        return OkHttpDataSource.Factory(okHttpH2Client())
+    }
+
+    /** H2 视频客户端：OkHttp + HDns + CdnHostRewriter（与 ParallelRange 共用）。 */
+    private fun okHttpH2Client(): OkHttpClient {
+        return OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .dns(HDns())
             .addInterceptor(CdnHostRewriter())
             .build()
-        return OkHttpDataSource.Factory(client)
     }
 
     override fun start() {

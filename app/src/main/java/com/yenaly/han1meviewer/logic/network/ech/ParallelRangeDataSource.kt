@@ -1,0 +1,462 @@
+package com.yenaly.han1meviewer.logic.network.ech
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * MP4（progressive）4 线程分段并行下载 DataSource（2026-12-05，用户令）。
+ *
+ * 原理：把文件按字节切成 4 段，每段一个线程用 HTTP Range 并行下载（OkHttp/H2，
+ * 与 H2 视频源同一配置：HDns + CdnHostRewriter），写到 cacheDir 临时文件；
+ * read() 按顺序从临时文件取字节，取不到就等（30 秒上限）。CDN77 单连接慢，
+ * 4 路并行能把总带宽跑起来。
+ *
+ * - 只用于 MP4（ProgressiveMediaSource）；m3u8（HLS）不走这里（分片并行是另一套）。
+ * - Range 不支持 / 拿不到总长度 / 探测失败时，内部回落单线程 OkHttpDataSource，
+ *   播放不受影响（与 KatHttp3DataSource 的回落同策略）。
+ * - seek 时 ExoPlayer 会重新 open()：取消旧下载、删旧临时文件、从新位置重切 4 段。
+ * - 临时文件只在播放期间存在，close() 即删；大文件不进内存，不会 OOM。
+ */
+@OptIn(UnstableApi::class)
+class ParallelRangeDataSource(
+    private val context: Context,
+    private val okHttpClient: OkHttpClient,
+    private val defaultRequestProperties: HttpDataSource.RequestProperties,
+) : BaseDataSource(true), HttpDataSource {
+
+    private val requestProperties = HttpDataSource.RequestProperties()
+
+    @Volatile
+    private var dataSpec: DataSpec? = null
+
+    @Volatile
+    private var uri: Uri? = null
+
+    @Volatile
+    private var responseCode = -1
+
+    @Volatile
+    private var responseHeaders: Map<String, List<String>> = emptyMap()
+
+    @Volatile
+    private var bytesRemaining: Long = LENGTH_UNSET
+
+    @Volatile
+    private var opened = false
+
+    private val closed = AtomicBoolean(false)
+
+    /** 回落到单线程后用的 OkHttpDataSource；并行下载时为 null。 */
+    @Volatile
+    private var fallbackDataSource: OkHttpDataSource? = null
+
+    /** 并行下载用的临时文件（cacheDir）；回落时为 null。 */
+    @Volatile
+    private var tempFile: File? = null
+
+    @Volatile
+    private var tempRaf: RandomAccessFile? = null
+
+    /** 4 段的 [start, end)（文件内偏移，相对于 DataSpec.position）。 */
+    @Volatile
+    private var ranges: List<LongRange> = emptyList()
+
+    /** 每段已下载字节数（从段首起连续）；read() 靠它判断某段字节是否已就绪。 */
+    private val rangeProgress = Array(THREAD_COUNT) { AtomicLong(0) }
+
+    @Volatile
+    private var executor: ExecutorService? = null
+
+    @Volatile
+    private var readPos: Long = 0
+
+    @Volatile
+    private var totalBytes: Long = 0
+
+    private val downloadError = AtomicReference<Throwable?>()
+
+    /** 下载进度变化时 notify；read() 等数据时 wait 在这把锁上。 */
+    private val progressLock = Object()
+
+    override fun open(dataSpec: DataSpec): Long {
+        this.dataSpec = dataSpec
+        closed.set(false)
+        resetPerOpenState()
+        transferInitializing(dataSpec)
+        val url = rewriteHost(dataSpec.uri.toString())
+        uri = Uri.parse(url)
+        val headers = buildHeaders(dataSpec)
+        val total = probeTotalLength(url, dataSpec, headers)
+        if (total == null) {
+            // Range 不支持 / 拿不到总长度：回落单线程，不影响播放。
+            Log.i(TAG, "Range not supported, fallback to single-thread OkHttp: $url")
+            return openViaFallback(dataSpec)
+        }
+        val end = if (dataSpec.length != LENGTH_UNSET) {
+            dataSpec.position + dataSpec.length
+        } else {
+            total
+        }
+        val toDownload = end - dataSpec.position
+        if (toDownload <= 0) {
+            return openViaFallback(dataSpec)
+        }
+        // 文件太小就不值得 4 线程（每段 < 256KB），直接单线程。
+        if (toDownload < MIN_PARALLEL_BYTES) {
+            return openViaFallback(dataSpec)
+        }
+        return openViaParallel(dataSpec, url, headers, total, toDownload)
+    }
+
+    /**
+     * 探测总长度：发 `Range: bytes=<pos>-<pos>`（只取 1 字节），读
+     * `Content-Range: bytes <first>-<last>/<total>` 里的 total。
+     * 回 206 且有 total 才算支持 Range；否则回 null（回落单线程）。
+     */
+    private fun probeTotalLength(
+        url: String,
+        dataSpec: DataSpec,
+        headers: Map<String, String>,
+    ): Long? {
+        val requestBuilder = Request.Builder().url(url)
+        for ((name, value) in headers) {
+            if (!name.equals("Range", ignoreCase = true)) {
+                requestBuilder.header(name, value)
+            }
+        }
+        requestBuilder.header("Range", "bytes=${dataSpec.position}-${dataSpec.position}")
+        return try {
+            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                if (response.code != 206) return null
+                val contentRange = response.header("Content-Range") ?: return null
+                // 形如 "bytes 0-0/12345678"
+                val total = contentRange.substringAfterLast('/').toLongOrNull() ?: return null
+                if (total <= 0) return null
+                responseCode = response.code
+                responseHeaders = response.headers.toMultimap()
+                total
+            }
+        } catch (e: Exception) {
+            Log.i(TAG, "probe total length failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun openViaParallel(
+        dataSpec: DataSpec,
+        url: String,
+        headers: Map<String, String>,
+        totalSize: Long,
+        toDownload: Long,
+    ): Long {
+        val file = File(context.cacheDir, "parallel-range-${UUID.randomUUID()}.tmp")
+        val raf = try {
+            RandomAccessFile(file, "rw").apply { setLength(toDownload) }
+        } catch (e: Exception) {
+            Log.i(TAG, "create temp file failed, fallback: ${e.message}")
+            return openViaFallback(dataSpec)
+        }
+        tempFile = file
+        tempRaf = raf
+        totalBytes = toDownload
+        // 4 段尽量均分，最后一段收尾。
+        val perRange = (toDownload + THREAD_COUNT - 1) / THREAD_COUNT
+        val list = ArrayList<LongRange>(THREAD_COUNT)
+        var start = 0L
+        for (i in 0 until THREAD_COUNT) {
+            val end = minOf(start + perRange, toDownload)
+            if (start >= end) break
+            list.add(start until end)
+            start = end
+        }
+        ranges = list
+        val exec = Executors.newFixedThreadPool(list.size)
+        executor = exec
+        for ((index, range) in list.withIndex()) {
+            exec.execute { downloadRange(index, range, url, headers, dataSpec.position) }
+        }
+        bytesRemaining = toDownload
+        opened = true
+        transferStarted(dataSpec)
+        Log.i(TAG, "parallel open $url total=$toDownload ranges=${list.size}")
+        return bytesRemaining
+    }
+
+    /** 下一段：Range bytes=<绝对位置>-<绝对位置>，边读边写临时文件对应偏移。 */
+    private fun downloadRange(
+        index: Int,
+        range: LongRange,
+        url: String,
+        headers: Map<String, String>,
+        basePosition: Long,
+    ) {
+        val rangeStart = basePosition + range.first
+        val rangeEnd = basePosition + range.last + 1 // LongRange 是闭区间，转半开
+        val requestBuilder = Request.Builder().url(url)
+        for ((name, value) in headers) {
+            if (!name.equals("Range", ignoreCase = true)) {
+                requestBuilder.header(name, value)
+            }
+        }
+        requestBuilder.header("Range", "bytes=$rangeStart-${rangeEnd - 1}")
+        try {
+            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                if (response.code != 206) {
+                    throw IOException("Range request HTTP ${response.code}")
+                }
+                val body = response.body ?: throw IOException("Empty body for range $index")
+                val source = body.source()
+                val buf = ByteArray(64 * 1024)
+                var written = 0L
+                while (!closed.get()) {
+                    val n = source.read(buf)
+                    if (n == -1) break
+                    val raf = tempRaf ?: break
+                    synchronized(raf) {
+                        raf.seek(range.first + written)
+                        raf.write(buf, 0, n)
+                    }
+                    written += n
+                    rangeProgress[index].set(written)
+                    synchronized(progressLock) { progressLock.notifyAll() }
+                }
+            }
+        } catch (e: Exception) {
+            if (!closed.get()) {
+                downloadError.compareAndSet(null, e)
+                synchronized(progressLock) { progressLock.notifyAll() }
+                Log.i(TAG, "range $index download failed: ${e.message}")
+            }
+        }
+    }
+
+    private fun openViaFallback(dataSpec: DataSpec): Long {
+        val factory = OkHttpDataSource.Factory(okHttpClient)
+        val props = LinkedHashMap<String, String>()
+        props.putAll(defaultRequestProperties.snapshot)
+        props.putAll(requestProperties.snapshot)
+        factory.setDefaultRequestProperties(props)
+        val fallback = factory.createDataSource()
+        val length = try {
+            fallback.open(dataSpec)
+        } catch (e: Exception) {
+            try {
+                fallback.close()
+            } catch (_: Exception) {
+            }
+            throw e
+        }
+        fallbackDataSource = fallback
+        uri = fallback.uri
+        responseCode = fallback.responseCode
+        responseHeaders = fallback.responseHeaders
+        bytesRemaining = length
+        opened = true
+        transferStarted(dataSpec)
+        Log.i(TAG, "fallback open single-thread $uri status=$responseCode bytesRemaining=$bytesRemaining")
+        return bytesRemaining
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        fallbackDataSource?.let { fallback ->
+            val n = fallback.read(buffer, offset, length)
+            if (n > 0) {
+                if (bytesRemaining != LENGTH_UNSET) bytesRemaining -= n
+                bytesTransferred(n)
+            }
+            return n
+        }
+        if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
+        val toRead = minOf(length.toLong(), bytesRemaining).toInt()
+        if (toRead <= 0) return C.RESULT_END_OF_INPUT
+        // 等 [readPos, readPos+toRead) 的字节全部就绪（30 秒上限）。
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(READ_TIMEOUT_SECONDS)
+        synchronized(progressLock) {
+            while (!isAvailable(readPos, readPos + toRead)) {
+                downloadError.get()?.let { error ->
+                    throw HttpDataSource.HttpDataSourceException.createForIOException(
+                        IOException(error),
+                        requireDataSpec(),
+                        HttpDataSource.HttpDataSourceException.TYPE_READ,
+                    )
+                }
+                if (closed.get()) return C.RESULT_END_OF_INPUT
+                val remaining = deadline - System.nanoTime()
+                if (remaining <= 0) {
+                    throw HttpDataSource.HttpDataSourceException(
+                        "ParallelRange read timeout",
+                        requireDataSpec(),
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                        HttpDataSource.HttpDataSourceException.TYPE_READ,
+                    )
+                }
+                try {
+                    progressLock.wait(TimeUnit.NANOSECONDS.toMillis(remaining))
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw HttpDataSource.HttpDataSourceException.createForIOException(
+                        IOException(e),
+                        requireDataSpec(),
+                        HttpDataSource.HttpDataSourceException.TYPE_READ,
+                    )
+                }
+            }
+        }
+        val raf = tempRaf ?: return C.RESULT_END_OF_INPUT
+        val n = synchronized(raf) {
+            raf.seek(readPos)
+            raf.read(buffer, offset, toRead)
+        }
+        if (n <= 0) return C.RESULT_END_OF_INPUT
+        readPos += n
+        bytesRemaining -= n
+        bytesTransferred(n)
+        return n
+    }
+
+    /** [from, to) 是否已全部下载就绪（每段从段首连续下载，进度即连续前缀）。 */
+    private fun isAvailable(from: Long, to: Long): Boolean {
+        for ((index, range) in ranges.withIndex()) {
+            val overlapStart = maxOf(from, range.first)
+            val overlapEnd = minOf(to, range.last + 1)
+            if (overlapStart >= overlapEnd) continue
+            val need = overlapEnd - range.first
+            if (rangeProgress[index].get() < need) return false
+        }
+        return true
+    }
+
+    override fun getUri(): Uri? = uri
+
+    override fun getResponseCode(): Int = responseCode
+
+    override fun getResponseHeaders(): Map<String, List<String>> = responseHeaders
+
+    override fun setRequestProperty(name: String, value: String) {
+        requestProperties.set(name, value)
+    }
+
+    override fun clearRequestProperty(name: String) {
+        requestProperties.remove(name)
+    }
+
+    override fun clearAllRequestProperties() {
+        requestProperties.clear()
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        closeQuietly()
+        try {
+            fallbackDataSource?.close()
+        } catch (_: Exception) {
+        }
+        fallbackDataSource = null
+        opened = false
+    }
+
+    private fun closeQuietly() {
+        try {
+            executor?.shutdownNow()
+        } catch (_: Exception) {
+        }
+        executor = null
+        synchronized(progressLock) { progressLock.notifyAll() }
+        try {
+            tempRaf?.close()
+        } catch (_: Exception) {
+        }
+        tempRaf = null
+        try {
+            tempFile?.delete()
+        } catch (_: Exception) {
+        }
+        tempFile = null
+    }
+
+    /** seek 会复用同一实例重新 open()：清掉上一轮的下载与临时文件。 */
+    private fun resetPerOpenState() {
+        closeQuietly()
+        closed.set(false)
+        try {
+            fallbackDataSource?.close()
+        } catch (_: Exception) {
+        }
+        fallbackDataSource = null
+        ranges = emptyList()
+        for (progress in rangeProgress) progress.set(0)
+        downloadError.set(null)
+        readPos = 0
+        totalBytes = 0
+        bytesRemaining = LENGTH_UNSET
+        responseCode = -1
+        responseHeaders = emptyMap()
+        uri = null
+        opened = false
+    }
+
+    private fun buildHeaders(dataSpec: DataSpec): Map<String, String> {
+        val merged = LinkedHashMap<String, String>()
+        merged.putAll(defaultRequestProperties.snapshot)
+        merged.putAll(requestProperties.snapshot)
+        merged.putAll(dataSpec.httpRequestHeaders)
+        return merged
+    }
+
+    /** vdownload.hembed.com → 1497203185.rsc.cdn77.org（与 CdnHostRewriter 同一张表）。 */
+    private fun rewriteHost(url: String): String {
+        val httpUrl = url.toHttpUrlOrNull() ?: return url
+        val alt = CdnHostRewriter.ALTERNATE_HOSTS[httpUrl.host.lowercase()] ?: return url
+        return httpUrl.newBuilder().host(alt).build().toString()
+    }
+
+    private fun requireDataSpec(): DataSpec =
+        dataSpec ?: throw IllegalStateException("ParallelRangeDataSource not opened")
+
+    class Factory(
+        private val context: Context,
+        private val okHttpClient: OkHttpClient,
+    ) : HttpDataSource.BaseFactory() {
+        override fun createDataSourceInternal(
+            defaultRequestProperties: HttpDataSource.RequestProperties,
+        ): HttpDataSource {
+            return ParallelRangeDataSource(
+                context.applicationContext,
+                okHttpClient,
+                defaultRequestProperties,
+            )
+        }
+    }
+
+    companion object {
+        private const val TAG = "ParallelRangeDataSource"
+        private const val THREAD_COUNT = 4
+        private const val READ_TIMEOUT_SECONDS = 30L
+        private const val LENGTH_UNSET = -1L
+        /** 小于 1MB 不值得 4 线程，直接单线程。 */
+        private const val MIN_PARALLEL_BYTES = 1024L * 1024L
+    }
+}
