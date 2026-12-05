@@ -31,7 +31,6 @@ import com.yenaly.han1meviewer.logic.prefs.AppSettingsStore
 import com.yenaly.han1meviewer.logic.prefs.isMainProcess
 import com.yenaly.han1meviewer.logic.session.AppSession
 import com.yenaly.han1meviewer.ui.activity.MainActivity
-import com.yenaly.han1meviewer.util.AnimeShaders
 import com.yenaly.han1meviewer.util.HAnalytics
 import com.yenaly.han1meviewer.util.ThemeUtils
 import okhttp3.OkHttpClient
