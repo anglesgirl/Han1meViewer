@@ -205,12 +205,34 @@ object Preferences {
         get() = s.network.mediaCdnCustomIp
         set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnCustomIp = value)) }
 
+    /** 媒体 CDN 自动测速选最快开关（2026-12-05）。 */
+    var mediaCdnAutoPick: Boolean
+        get() = s.network.mediaCdnAutoPick
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoPick = value)) }
+
+    /** 自动测速选出的最快节点 IP。 */
+    var mediaCdnAutoIp: String
+        get() = s.network.mediaCdnAutoIp
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIp = value)) }
+
+    /** 自动测速选出的最快节点所在区域。 */
+    var mediaCdnAutoIpRegion: String
+        get() = s.network.mediaCdnAutoIpRegion
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIpRegion = value)) }
+
     /**
-     * 当前生效的媒体 CDN 节点 IP 列表：手动填写优先，否则用所选区域的预设 IP。
+     * 当前生效的媒体 CDN 节点 IP 列表。优先级：
+     * 自动测速选出的最快 IP > 手动填写 > 所选区域的预设 IP。
      * 返回空列表表示不指定，走正常 DoH 解析。
      */
     val mediaCdnNodeIps: List<String>
         get() {
+            if (mediaCdnAutoPick) {
+                val autoIp = mediaCdnAutoIp.trim()
+                if (autoIp.isNotEmpty()) {
+                    return listOf(autoIp)
+                }
+            }
             val custom = mediaCdnCustomIp.trim()
             if (custom.isNotEmpty()) {
                 return custom.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }

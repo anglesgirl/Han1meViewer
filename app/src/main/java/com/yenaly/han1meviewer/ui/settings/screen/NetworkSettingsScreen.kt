@@ -24,9 +24,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +41,9 @@ import com.yenaly.han1meviewer.constant.CDN_REGION_NODES
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.network.DohConfig
 import com.yenaly.han1meviewer.logic.network.HProxySelector
+import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedResult
+import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedTester
+import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.ui.component.dialog.ChoiceDialog
 import com.yenaly.han1meviewer.ui.component.dialog.ConfirmDialog
 import com.yenaly.han1meviewer.ui.component.settings.SettingNavigationItem
@@ -49,6 +54,7 @@ import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -279,7 +285,16 @@ fun NetworkSettingsScreen(
         item {
             SettingNavigationItem(
                 title = stringResource(R.string.media_cdn_region),
-                valueText = state.mediaCdnRegionSummary,
+                // 自动测速模式：显示测出的最快节点；其他模式保持原有摘要。
+                valueText = if (Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank()) {
+                    stringResource(
+                        R.string.media_cdn_auto_pick_summary,
+                        Preferences.mediaCdnAutoIpRegion,
+                        Preferences.mediaCdnAutoIp,
+                    )
+                } else {
+                    state.mediaCdnRegionSummary
+                },
                 iconRes = R.drawable.baseline_domain_24,
                 onClick = { dialog = NetworkEditDialog.MediaCdnRegion },
             )
@@ -399,6 +414,8 @@ private fun MediaCdnRegionDialog(
 ) {
     var ip by rememberSaveable(customIp) { mutableStateOf(customIp) }
     var tab by rememberSaveable { mutableStateOf(if (customIp.isNotBlank()) 1 else 0) }
+    // 自动测速模式的本地选中态；初始值取当前设置
+    var autoPick by rememberSaveable { mutableStateOf(Preferences.mediaCdnAutoPick) }
     // 区域 -> 延迟 ms；key 不存在 = 测试中，value 为 null = 超时/失败
     val latencies = remember { mutableStateMapOf<String, Long?>() }
     // 对话框打开时并发测试各区域首个 IP 的 TCP 443 延迟；关闭时自动取消
@@ -410,6 +427,34 @@ private fun MediaCdnRegionDialog(
             }
         }.awaitAll()
     }
+    // 自动测速：全部 26 个 IP 的结果（逐个回调进来）；不在表里 = 还没测完
+    val speedResults = remember { mutableStateListOf<CdnSpeedResult>() }
+    var speedTesting by remember { mutableStateOf(false) }
+    var speedTested by remember { mutableStateOf(false) }
+    val speedScope = rememberCoroutineScope()
+    fun startSpeedTest() {
+        if (speedTesting) return
+        speedTesting = true
+        speedTested = true
+        speedResults.clear()
+        speedScope.launch {
+            CdnSpeedTester.testAll(onResult = { speedResults.add(it) })
+            speedTesting = false
+        }
+    }
+    // 选了自动测速就自动跑一次（打开时已是自动模式、或刚点上该选项时）
+    LaunchedEffect(autoPick) {
+        if (autoPick && !speedTested) startSpeedTest()
+    }
+    // 测完里最快的一个（全部超时时为 null）；对话框内自动选中它
+    val fastest = CdnSpeedTester.fastest(speedResults)
+
+    // 切回其他模式：先关掉自动测速，再走原来的回调
+    fun selectRegion(region: String) {
+        Preferences.mediaCdnAutoPick = false
+        onSelectRegion(region)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.media_cdn_region)) },
@@ -433,23 +478,40 @@ private fun MediaCdnRegionDialog(
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Row(
                             Modifier.fillMaxWidth().selectable(
-                                selected = selectedRegion.isBlank(),
-                                onClick = { onSelectRegion("") },
+                                selected = autoPick,
+                                onClick = { autoPick = true },
                             ).padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = selectedRegion.isBlank(), onClick = { onSelectRegion("") })
+                            RadioButton(selected = autoPick, onClick = { autoPick = true })
+                            Text(stringResource(R.string.media_cdn_auto_pick), Modifier.padding(start = 8.dp).weight(1f))
+                            fastest?.let {
+                                Text(
+                                    "${it.region} ${it.ip} ${it.latencyMs}ms",
+                                    color = Color(0xFF4CAF50),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().selectable(
+                                selected = !autoPick && selectedRegion.isBlank(),
+                                onClick = { selectRegion("") },
+                            ).padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = !autoPick && selectedRegion.isBlank(), onClick = { selectRegion("") })
                             Text(stringResource(R.string.media_cdn_region_auto), Modifier.padding(start = 8.dp))
                         }
                         CDN_REGION_NODES.forEach { node ->
                             Row(
                                 Modifier.fillMaxWidth().selectable(
-                                    selected = selectedRegion == node.region,
-                                    onClick = { onSelectRegion(node.region) },
+                                    selected = !autoPick && selectedRegion == node.region,
+                                    onClick = { selectRegion(node.region) },
                                 ).padding(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                RadioButton(selected = selectedRegion == node.region, onClick = { onSelectRegion(node.region) })
+                                RadioButton(selected = !autoPick && selectedRegion == node.region, onClick = { selectRegion(node.region) })
                                 Text(node.region, Modifier.padding(start = 8.dp).weight(1f))
                                 val latency = latencies[node.region]
                                 Text(
@@ -468,6 +530,68 @@ private fun MediaCdnRegionDialog(
                                 )
                             }
                         }
+                        if (autoPick) {
+                            Button(
+                                onClick = { startSpeedTest() },
+                                enabled = !speedTesting,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        when {
+                                            speedTesting -> R.string.media_cdn_testing
+                                            speedTested -> R.string.media_cdn_retest
+                                            else -> R.string.media_cdn_start_speed_test
+                                        }
+                                    )
+                                )
+                            }
+                            // 按区域分组列出每个 IP 和延迟；最快的标绿并自动选中
+                            CDN_REGION_NODES.forEach { node ->
+                                Text(
+                                    node.region,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                                )
+                                node.ips.forEach { nodeIp ->
+                                    val result = speedResults.firstOrNull { it.ip == nodeIp }
+                                    val isFastest = fastest?.ip == nodeIp
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp, bottom = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            nodeIp,
+                                            Modifier.weight(1f),
+                                            color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified,
+                                        )
+                                        if (isFastest) {
+                                            Text(
+                                                stringResource(R.string.media_cdn_fastest),
+                                                color = Color(0xFF4CAF50),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.padding(end = 8.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = when {
+                                                result == null -> "..."
+                                                result.latencyMs == null -> stringResource(R.string.media_cdn_latency_timeout)
+                                                else -> "${result.latencyMs}ms"
+                                            },
+                                            color = when {
+                                                result?.latencyMs == null -> Color.Gray
+                                                isFastest -> Color(0xFF4CAF50)
+                                                result.latencyMs < 100 -> Color(0xFF4CAF50)
+                                                result.latencyMs <= 300 -> Color(0xFFFFA000)
+                                                else -> Color(0xFFF44336)
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
                     OutlinedTextField(
@@ -482,7 +606,20 @@ private fun MediaCdnRegionDialog(
         },
         confirmButton = {
             if (tab == 1) {
-                TextButton(onClick = { onSaveCustomIp(ip.trim()) }) {
+                TextButton(onClick = {
+                    Preferences.mediaCdnAutoPick = false
+                    onSaveCustomIp(ip.trim())
+                }) {
+                    Text(stringResource(R.string.confirm))
+                }
+            } else if (autoPick && fastest != null) {
+                // 自动测速：最快的一个已自动选中，确认后写进设置
+                TextButton(onClick = {
+                    Preferences.mediaCdnAutoPick = true
+                    Preferences.mediaCdnAutoIp = fastest.ip
+                    Preferences.mediaCdnAutoIpRegion = fastest.region
+                    onDismiss()
+                }) {
                     Text(stringResource(R.string.confirm))
                 }
             }

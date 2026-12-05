@@ -51,6 +51,11 @@ data class NetworkSettings(
     val useCronet: Boolean = false,
     val mediaCdnRegion: String = "日本",
     val mediaCdnCustomIp: String = "",
+    // 媒体 CDN 自动测速选最快（2026-12-05，用户令：手动选 IP 不是好选择，
+    // 全部 IP 列出来测速选最快，手动选择保留）：开关 + 测出的最快 IP 及其区域。
+    val mediaCdnAutoPick: Boolean = false,
+    val mediaCdnAutoIp: String = "",
+    val mediaCdnAutoIpRegion: String = "",
 ) {
     /** 启用自定义镜像站时以镜像站为基准，否则用当前域名；保证以 `/` 结尾。 */
     val baseUrl: String
