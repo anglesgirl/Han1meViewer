@@ -9,7 +9,6 @@ import com.yenaly.han1meviewer.base.AppFontScale
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
-import com.yenaly.han1meviewer.ui.player.kernel.KernelType
 import com.yenaly.han1meviewer.worker.HanimeDownloadManager
 import kotlinx.serialization.Serializable
 
@@ -78,7 +77,7 @@ data class NetworkSettings(
 
 @Serializable
 data class PlayerSettings(
-    val switchPlayerKernel: String = KernelType.ExoPlayer.name,
+    val switchPlayerKernel: String = "ExoPlayer",
     val showBottomProgress: Boolean = true,
     val playerSpeed: Float = PlayerDefaults.DEF_SPEED,
     val slideSensitivity: Int = PlayerDefaults.DEF_PROGRESS_SLIDE_SENSITIVITY,

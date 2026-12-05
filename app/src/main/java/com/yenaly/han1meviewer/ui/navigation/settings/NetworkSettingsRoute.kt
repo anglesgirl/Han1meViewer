@@ -284,12 +284,10 @@ fun NetworkSettingsRouteScreen() {
         onMediaCdnRegionChange = { region ->
             Preferences.mediaCdnRegion = region
             Preferences.mediaCdnCustomIp = ""
-            refreshKey++
         },
         onMediaCdnCustomIpSave = { ip ->
             Preferences.mediaCdnCustomIp = ip
             Preferences.mediaCdnRegion = ""
-            refreshKey++
         },
         onUseBuiltInHostsChange = { value ->
             if (value && Preferences.useDoH) {

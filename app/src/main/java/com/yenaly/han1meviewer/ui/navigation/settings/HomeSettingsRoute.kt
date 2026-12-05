@@ -295,10 +295,6 @@ fun SettingsCategoryRouteScreen(
         onHomeCategoryPreferencesChange = { order, hiddenKeys ->
             saveHomeCategoryPreferences(order, hiddenKeys)
         },
-        onUseCIUpdateChannelChange = { value ->
-            AppDataStore.settings.set { it.copy(update = it.update.copy(useCiUpdateChannel = value)) }
-            AppViewModel.getLatestVersion()
-        },
         onUseAnalyticsChange = { value ->
             if (!value) {
                 showAnalyticsDialog = true
