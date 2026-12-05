@@ -1,6 +1,7 @@
 package com.yenaly.han1meviewer.logic.prefs
 
 import com.yenaly.han1meviewer.base.AppFontScale
+import com.yenaly.han1meviewer.constant.CDN_REGION_NODES
 import com.yenaly.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
 import com.yenaly.han1meviewer.util.net.CookieString

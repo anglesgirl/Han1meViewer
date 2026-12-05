@@ -45,7 +45,13 @@ fun RetryableImage(
         onError = {
             if (retryCount < retryLimit) {
                 retryCount++
-                currentModel = "$model?retry=$retryCount"
+                // 图片 URL 自带 ?secure= 签名参数，直接拼 ?retry= 会把签名值截成
+                // "hash,expiry?retry=1"，CDN 校验失败必 403，重试永远成功不了；
+                // 已带 ? 的用 & 拼，重试才能真正重发一次。
+                currentModel = when (val m = model) {
+                    is String -> if ('?' in m) "$m&retry=$retryCount" else "$m?retry=$retryCount"
+                    else -> "$model?retry=$retryCount"
+                }
             }
         },
         contentScale = contentScale ?: ContentScale.Fit
