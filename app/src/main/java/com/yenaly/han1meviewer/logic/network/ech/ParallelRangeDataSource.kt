@@ -85,6 +85,13 @@ class ParallelRangeDataSource(
     /** 每段已下载字节数（从段首起连续）；read() 靠它判断某段字节是否已就绪。 */
     private val rangeProgress = Array(THREAD_COUNT) { AtomicLong(0) }
 
+    /** open() 代数：每次 open() +1。下载线程只认自己那一代的 RAF 与错误，
+     * 旧代线程写新文件、旧代错误污染新 open，是“有时能播有时不能播”的根因。 */
+    private val openGeneration = AtomicLong(0)
+
+    @Volatile
+    private var currentGeneration: Long = 0
+
     @Volatile
     private var executor: ExecutorService? = null
 
@@ -180,6 +187,9 @@ class ParallelRangeDataSource(
         tempFile = file
         tempRaf = raf
         totalBytes = toDownload
+        // 新一代：旧代下载线程看到代数不对就停，不写新文件、不报旧错。
+        val generation = openGeneration.incrementAndGet()
+        currentGeneration = generation
         // 4 段尽量均分，最后一段收尾。
         val perRange = (toDownload + THREAD_COUNT - 1) / THREAD_COUNT
         val list = ArrayList<LongRange>(THREAD_COUNT)
@@ -194,7 +204,7 @@ class ParallelRangeDataSource(
         val exec = Executors.newFixedThreadPool(list.size)
         executor = exec
         for ((index, range) in list.withIndex()) {
-            exec.execute { downloadRange(index, range, url, headers, dataSpec.position) }
+            exec.execute { downloadRange(index, range, url, headers, dataSpec.position, generation, raf) }
         }
         bytesRemaining = toDownload
         opened = true
@@ -203,13 +213,17 @@ class ParallelRangeDataSource(
         return bytesRemaining
     }
 
-    /** 下一段：Range bytes=<绝对位置>-<绝对位置>，边读边写临时文件对应偏移。 */
+    /** 下一段：Range bytes=<绝对位置>-<绝对位置>，边读边写临时文件对应偏移。
+     * 只写自己那一代的 RAF（构造时传入），代数变了（seek/重开）立刻停，
+     * 绝不写新 open 的文件；报错也只在自己还是当前代时才记。 */
     private fun downloadRange(
         index: Int,
         range: LongRange,
         url: String,
         headers: Map<String, String>,
         basePosition: Long,
+        generation: Long,
+        raf: RandomAccessFile,
     ) {
         val rangeStart = basePosition + range.first
         val rangeEnd = basePosition + range.last + 1 // LongRange 是闭区间，转半开
@@ -229,10 +243,9 @@ class ParallelRangeDataSource(
                 val source = body.source()
                 val buf = ByteArray(64 * 1024)
                 var written = 0L
-                while (!closed.get()) {
+                while (!closed.get() && generation == currentGeneration) {
                     val n = source.read(buf)
                     if (n == -1) break
-                    val raf = tempRaf ?: break
                     synchronized(raf) {
                         raf.seek(range.first + written)
                         raf.write(buf, 0, n)
@@ -243,7 +256,7 @@ class ParallelRangeDataSource(
                 }
             }
         } catch (e: Exception) {
-            if (!closed.get()) {
+            if (!closed.get() && generation == currentGeneration) {
                 downloadError.compareAndSet(null, e)
                 synchronized(progressLock) { progressLock.notifyAll() }
                 Log.i(TAG, "range $index download failed: ${e.message}")

@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.yenaly.han1meviewer.constant.USER_AGENT
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
@@ -314,6 +315,15 @@ class ExoPlayerKernel(
         } catch (_: Exception) {
             null
         }
+        // 播放器指纹（2026-12-05，用户问“是不是播放器的指纹不对”）：
+        // MediaRequest 的 headers 默认是空的，视频请求之前没带 User-Agent，
+        // OkHttp 默认发 "okhttp/4.x"，跟浏览器（Chrome/149 Mobile）不一样；
+        // CDN/WAF 可能按 UA 做指纹识别，时而放行时而拦。统一补浏览器 UA，
+        // 让 App 的请求指纹跟浏览器一致（H2、kathttp3、并行下载、HLS 预取全走这份头）。
+        val headers = LinkedHashMap<String, String>(request.headers)
+        if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
+            headers["User-Agent"] = USER_AGENT
+        }
         // 视频走法（2026-11-28 用户定，2026-11-29 Cronet 换 kathttp3；2026-12-05 改回 H2）：
         // 图片和视频都是 vdownload.hembed.com，媒体 CDN 本身不支持 ECH；
         // H3（kathttp3/QUIC）在差网络下不稳、好多片子播不出来，改回 H2（OkHttp/TCP）：
@@ -332,7 +342,7 @@ class ExoPlayerKernel(
             }
         } else {
             okHttpH2DataSourceFactory()
-        }.setDefaultRequestProperties(request.headers)
+        }.setDefaultRequestProperties(headers)
         val isHls = url.contains(".m3u8")
         // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令）：
         // 底层仍是 OkHttp/H2（HDns + CdnHostRewriter），与 H2 视频源同一配置；
@@ -353,13 +363,13 @@ class ExoPlayerKernel(
                 context,
                 okHttpH2Client(),
                 HlsCache.get(context),
-                request.headers,
+                headers,
             )
             hlsPrefetcher = prefetcher
             val prefetchFactory = HlsPrefetchDataSource.Factory(
                 httpDataSourceFactory,
                 prefetcher,
-            ).setDefaultRequestProperties(request.headers)
+            ).setDefaultRequestProperties(headers)
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(HlsCache.get(context))
                 .setUpstreamDataSourceFactory(prefetchFactory)
@@ -370,7 +380,7 @@ class ExoPlayerKernel(
             DefaultDataSource.Factory(
                 context,
                 ParallelRangeDataSource.Factory(context, okHttpH2Client())
-                    .setDefaultRequestProperties(request.headers),
+                    .setDefaultRequestProperties(headers),
             )
         }
         Log.i(TAG, "media source host=${host ?: "unknown"}")
