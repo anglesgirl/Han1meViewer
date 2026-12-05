@@ -109,6 +109,8 @@ object NetworkRepo {
         }
         emit(PageState.Success(Parser.hanimePreviewFromSearch(list)))
     }.catch { e ->
+        // 取消不是网络错误，直接抛出，不上报
+        if (e is CancellationException) throw e
         HAnalytics.logNetworkError("preview", e)
         emit(PageState.Error(handleException(e)))
     }.flowOn(Dispatchers.IO)
@@ -566,7 +568,6 @@ object NetworkRepo {
             if (loginPageAgain.code() == 404) {
                 // Cookie 會返回 XSRF-TOKEN 和 hanime1_session，我們只需要後者
                 // 错误的，还需要 remember_web 字段！但我没找到！
-                Log.d("login_headers", req.headers().toMultimap().toString())
                 emit(PageState.Success(req.headers().values("Set-Cookie")))
             } else {
                 emit(PageState.Error(IllegalStateException(getString(R.string.account_or_password_wrong))))
@@ -607,6 +608,8 @@ object NetworkRepo {
                 requestResult.throwRequestException()
             }
         }.catch { e ->
+            // 取消不是网络错误，直接抛出，不上报
+            if (e is CancellationException) throw e
             HAnalytics.logNetworkError(source, e)
             DiagLog.log("flow", "[$source] FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - startMs}ms")
             emit(PageState.Error(handleException(e)))
@@ -635,6 +638,8 @@ object NetworkRepo {
                 requestResult.throwRequestException()
             }
         }.catch { e ->
+            // 取消不是网络错误，直接抛出，不上报
+            if (e is CancellationException) throw e
             HAnalytics.logNetworkError(source, e)
             DiagLog.log("flow", "[$source] FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - startMs}ms")
             emit(PageState.Error(handleException(e)))
