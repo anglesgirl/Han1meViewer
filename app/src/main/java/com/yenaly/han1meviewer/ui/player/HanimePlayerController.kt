@@ -346,13 +346,8 @@ class HanimePlayerController(
     fun play() {
         requestAudioFocus()
         if (_uiState.value.state == PlayerState.COMPLETED) {
-            if (kernel.type == KernelType.MpvPlayer) {
-                // mpv 播完（EOF）后文件已卸载、fd 已释放，seek 回 0 不会
-                // 重新起播，必须重新加载（循环模式不触发 END_FILE 故无此问题）
-                _uiState.update { it.copy(state = PlayerState.PREPARING) }
-                reprepareKernel(positionMs = 0L)
-                return
-            }
+            // fork 无 MPV（已移除），只有 ExoPlayer：播完 seek 回 0 即可重播，
+            // 不需要上游那个 MPV 播完需 reprepare 的分支（KernelType 已删）。
             kernel.seekTo(0L)
         }
         kernel.start()
