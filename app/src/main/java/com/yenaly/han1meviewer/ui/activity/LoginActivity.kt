@@ -34,8 +34,12 @@ import com.yenaly.han1meviewer.ui.account.screen.login.LoginScreen
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.theme.HanimeTheme
 import com.yenaly.han1meviewer.util.analytics.HAnalytics
+import com.yenaly.han1meviewer.util.net.CookieString
+import com.yenaly.han1meviewer.util.net.toLogString
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+
+private const val TAG = "LoginActivity"
 
 @AndroidEntryPoint
 class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
@@ -62,7 +66,7 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
         ) { result ->
             if (result.resultCode == RESULT_OK) {
                 val cookie = result.data?.getStringExtra("cookie")
-                Log.i("LoginActivity", "扫描结果: $cookie")
+                Log.i(TAG, "扫码结果: ${CookieString(cookie.orEmpty()).toLogString()}")
                 // 二维码 Cookie 登录埋点（GA4 标准 login 事件）
                 HAnalytics.logEvent(
                     FirebaseAnalytics.Event.LOGIN,
