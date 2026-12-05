@@ -48,6 +48,7 @@ import com.yenaly.han1meviewer.util.ActivityManager
 import com.yenaly.han1meviewer.util.ClipboardVideoLinkGuard
 import com.yenaly.han1meviewer.util.HAnalytics
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -149,7 +150,13 @@ class MainActivity : BaseFragmentActivity(), PermissionRequester {
             showAuthGuard = false
             initData()
         }
-        pendingNavigationRequests.tryEmit(intent)
+        // 上游 PR #706：冷启动时 tryEmit 可能在 collector 出现前丢掉 Intent，
+        // 等有订阅者再发，确保冷启动深链也能进视频页。
+        val launchIntent = intent
+        lifecycleScope.launch {
+            pendingNavigationRequests.subscriptionCount.first { it > 0 }
+            pendingNavigationRequests.emit(launchIntent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
