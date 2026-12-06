@@ -31,7 +31,6 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.yenaly.han1meviewer.constant.USER_AGENT
-import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
 import com.yenaly.han1meviewer.logic.network.ech.DiagLog
@@ -39,9 +38,8 @@ import com.yenaly.han1meviewer.logic.network.ech.HlsCache
 import com.yenaly.han1meviewer.logic.network.ech.HlsPrefetchDataSource
 import com.yenaly.han1meviewer.logic.network.ech.HlsSegmentPrefetcher
 import com.yenaly.han1meviewer.logic.network.ech.ParallelRangeDataSource
-import com.yenaly.han1meviewer.logic.network.ech.QuicheH3
-import com.yenaly.han1meviewer.logic.network.ech.QuicheH3DataSource
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -337,39 +335,24 @@ class ExoPlayerKernel(
         if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
             headers["User-Agent"] = USER_AGENT
         }
-        // 视频走法（2026-11-28 用户定，2026-11-29 Cronet 换 kathttp3；2026-12-05 改回 H2；
-        // 2026-12-06 quiche-h3 测试分支：kathttp3 大多数视频加载不出来，换 quiche 试效果）：
-        // 图片和视频都是 vdownload.hembed.com，媒体 CDN 本身不支持 ECH；
-        // H3（quiche/QUIC）在差网络下不稳、好多片子播不出来，改回 H2（OkHttp/TCP）：
-        // TCP 走 H2（ALPN，CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
+        // 视频走法（http11-test 测试分支，2026-12-06 用户令：看 HTTP/1.1 稳不稳）：
+        // 本分支视频一律强制 HTTP/1.1（OkHttp，ALPN 只谈 http/1.1，绝不协商 H2/H3），
+        // H3 开关对视频不起作用。图片和视频都是 vdownload.hembed.com，媒体 CDN 本身不支持 ECH；
         // 注意不能用裸 DefaultHttpDataSource（HttpURLConnection），它不走 CdnHostRewriter，
-        // vdownload.hembed.com 会被移动按 SNI 封掉；H2 这路必须用 OkHttp + CdnHostRewriter + HDns。
-        var routeName = "okhttp-h2"
-        val httpDataSourceFactory = if (Preferences.useCronet) {
-            try {
-                // 先探一下 quiche 的 .so 能不能加载，加载不起来就直接走 OkHttp/H2。
-                if (!QuicheH3.ensureLoaded()) throw IllegalStateException("Quiche unavailable")
-                routeName = "quiche-h3"
-                QuicheH3DataSource.Factory(context)
-            } catch (e: Exception) {
-                Log.w(TAG, "Quiche unavailable, using OkHttp/H2", e)
-                DiagLog.log("player", "quiche unavailable -> okhttp-h2 (${e.javaClass.simpleName})")
-                okHttpH2DataSourceFactory()
-            }
-        } else {
-            okHttpH2DataSourceFactory()
-        }.setDefaultRequestProperties(headers)
+        // vdownload.hembed.com 会被移动按 SNI 封掉；这路必须用 OkHttp + CdnHostRewriter + HDns。
+        val routeName = "okhttp-11"
+        val httpDataSourceFactory = okHttp11DataSourceFactory()
+            .setDefaultRequestProperties(headers)
         val isHls = url.contains(".m3u8")
         DiagLog.log("player", "start type=${if (isHls) "hls" else "mp4"} route=$routeName url=${DiagLog.sanitize(url)}")
-        // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令；2026-12-06 改走 H3）：
-        // 每段按 httpDataSourceFactory 下——H3 开关开时走 quiche H3，关时走 OkHttp/H2；
-        // 探测总长度（1 字节）与失败回落仍走 OkHttp/H2（quiche 不回 Content-Range，
-        // 拿不到 total；回落单线程本就是 OkHttp）。
+        // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令）：
+        // 每段按 httpDataSourceFactory 下——本分支一律 HTTP/1.1 OkHttp；
+        // 探测总长度（1 字节）与失败回落仍走 OkHttp（与原来一致）。
         // HLS（m3u8）走分片并行预取（2026-12-05，用户令，javchu 站是 m3u8）：
         // 播到第 i 个分片时 3 线程并行下 i+1..i+3 进磁盘缓存（SimpleCache），
         // 播放器随后请求直接读缓存。链路：DefaultDataSource → CacheDataSource
         // （命中读缓存、未命中走上游）→ HlsPrefetchDataSource（只观测请求、
-        // 通知预取器，不改字节）→ OkHttp/H2 或 quiche（与原来一致）。
+        // 通知预取器，不改字节）→ OkHttp/HTTP/1.1（与原来一致）。
         // 预取失败不影响播放（CacheDataSource 未命中会自己向上游再取）。
         val dataSourceFactory = if (isHls) {
             try {
@@ -378,7 +361,7 @@ class ExoPlayerKernel(
             }
             val prefetcher = HlsSegmentPrefetcher(
                 context,
-                okHttpH2Client(),
+                okHttp11Client(),
                 HlsCache.get(context),
                 headers,
             )
@@ -396,7 +379,7 @@ class ExoPlayerKernel(
         } else {
             DefaultDataSource.Factory(
                 context,
-                ParallelRangeDataSource.Factory(context, okHttpH2Client(), httpDataSourceFactory)
+                ParallelRangeDataSource.Factory(context, okHttp11Client(), httpDataSourceFactory)
                     .setDefaultRequestProperties(headers),
             )
         }
@@ -427,19 +410,19 @@ class ExoPlayerKernel(
     }
 
     /**
-     * H2/TCP 视频源（2026-12-05，用户令改回 H2）：OkHttp + HDns + CdnHostRewriter。
-     * H3（quiche/QUIC）在差网络（CDN77）下不稳、好多片子播不出来，改走 TCP：
-     * OkHttp 默认 ALPN 谈 H2（CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
+     * HTTP/1.1 视频源（http11-test 测试分支，2026-12-06 用户令：看 1.1 稳不稳）：
+     * OkHttp + HDns + CdnHostRewriter，ALPN 只谈 http/1.1，绝不协商 H2/H3。
      * host 照样改写到 CDN77（CdnHostRewriter），绕移动 SNI 封锁；DNS 走 HDns
      * （选区节点 IP）。媒体 CDN 不支持 ECH，这里不挂 ECH 传输层。
      */
-    private fun okHttpH2DataSourceFactory(): androidx.media3.datasource.HttpDataSource.Factory {
-        return OkHttpDataSource.Factory(okHttpH2Client())
+    private fun okHttp11DataSourceFactory(): androidx.media3.datasource.HttpDataSource.Factory {
+        return OkHttpDataSource.Factory(okHttp11Client())
     }
 
-    /** H2 视频客户端：OkHttp + HDns + CdnHostRewriter（与 ParallelRange 共用）。 */
-    private fun okHttpH2Client(): OkHttpClient {
+    /** HTTP/1.1 视频客户端：OkHttp + HDns + CdnHostRewriter（与 ParallelRange 共用）。 */
+    private fun okHttp11Client(): OkHttpClient {
         return OkHttpClient.Builder()
+            .protocols(listOf(Protocol.HTTP_1_1))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .dns(HDns())

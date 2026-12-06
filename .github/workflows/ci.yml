@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [ "main", "upstream-player", "quiche-h3" ]
+    branches: [ "main", "upstream-player", "quiche-h3", "http11-test" ]
     paths-ignore:
       - "**.md"
   workflow_dispatch:

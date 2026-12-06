@@ -83,7 +83,7 @@ object Preferences {
      * 媒体是否使用 quiche（原生 H3，2026-12-06 起顶掉 kathttp3）。
      * 2026-12-05 改回默认关闭（H2）：H3（QUIC）在差网络（CDN77）下不稳、
      * 好多片子播不出来，视频改走 OkHttp/TCP（H2，ALPN；不支持 H2 时降到 HTTP/1.1），
-     * host 照样改写到 CDN77（见 ExoPlayerKernel.okHttpH2DataSourceFactory）。
+     * host 照样改写到 CDN77（见 ExoPlayerKernel.okHttp11DataSourceFactory，本分支强制 HTTP/1.1）。
      * 旧 SharedPreferences 的 "use_cronet" 由 LegacySettingsMigration 迁入 DataStore。
      */
     var useCronet: Boolean
