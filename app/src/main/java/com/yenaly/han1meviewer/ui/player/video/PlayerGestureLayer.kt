@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
 import com.yenaly.han1meviewer.ui.player.PlayerUtils
 import com.yenaly.han1meviewer.util.ext.appScreenWidth
@@ -54,11 +55,16 @@ enum class GestureIndicatorType { Progress, Volume, Brightness }
  *
  * [enabled] 为 false（手势锁定）时全部手势禁用；
  * [dragEnabled] 为 false（长按倍速中）时拖动手势禁用，保持原实现行为。
+ * [bottomBarGuard] 为 true（底栏控件显示中）时，落在底栏区域（底部约 120dp）
+ * 的按下不启动手势拖动，让进度条先拿到触摸：手势层阈值（10px）比 Slider 的
+ * touchSlop 小，否则横滑开头几毫米会被手势层抢走，进度条跟手性变差。
+ * 点按/双击/长按不受此限制（独立的 detectTapGestures）。
  */
 @Composable
 fun Modifier.playerGestures(
     enabled: Boolean,
     dragEnabled: Boolean,
+    bottomBarGuard: Boolean,
     seekEnabled: Boolean,
     sensitivity: Int,
     durationMsProvider: () -> Long,
@@ -87,6 +93,7 @@ fun Modifier.playerGestures(
     val currentDuration by rememberUpdatedState(durationMsProvider)
     val currentPosition by rememberUpdatedState(positionMsProvider)
     val currentSeekEnabled by rememberUpdatedState(seekEnabled)
+    val currentBottomBarGuard by rememberUpdatedState(bottomBarGuard)
 
     return this
         .pointerInput(enabled) {
@@ -111,6 +118,10 @@ fun Modifier.playerGestures(
                 val downY = down.position.y
                 // 拖动的起点落在状态栏或导航栏区域时忽略
                 if (downY < statusBarHeight || downX > appScreenWidth) {
+                    return@awaitEachGesture
+                }
+                // 底栏显示时，落在底栏区域的按下不启动手势拖动（进度条优先）
+                if (currentBottomBarGuard && downY > size.height - with(density) { 120.dp.toPx() }) {
                     return@awaitEachGesture
                 }
 

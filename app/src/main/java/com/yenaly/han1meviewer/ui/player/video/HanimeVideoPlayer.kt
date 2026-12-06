@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -170,11 +169,9 @@ fun HanimeVideoPlayer(
     /** 长按倍速激活中（禁用拖动手势）。 */
     var speedBoostActive by remember { mutableStateOf(false) }
 
-    /** 进度条拖动中（冻结控件自动隐藏）。 */
+    /** 进度条拖动中（冻结控件自动隐藏、手势层拖动）。只在拖动开始/结束时变两次，
+     *  每帧的拖动预览值已下沉到 PlayerBottomBar，不再经父层重组整个播放器。 */
     var sliderDragging by remember { mutableStateOf(false) }
-
-    /** 进度条拖动中的最新值（0..1），松手时 seek。 */
-    var sliderDragValue by remember { mutableFloatStateOf(0f) }
 
     // 播放中（含准备/缓冲）保持屏幕常亮；view 为 Activity 共享根 View，
     // 用"最后写入者"所有权避免旧页 onDispose 覆盖新页的常亮标记
@@ -304,6 +301,10 @@ fun HanimeVideoPlayer(
                 // 手势层本身有 isConsumed 让位逻辑（子组件消费后手势让位），这里再加一道保险，
                 // 拖动进度条时横滑/竖滑手势绝不插手。
                 dragEnabled = !uiState.isGestureLocked && !speedBoostActive && !sliderDragging,
+                // 底栏显示时，落在底栏区域（底部约 120dp）的按下不启动手势拖动，
+                // 让进度条先拿到触摸（手势层阈值 10px 比 Slider 的 touchSlop 小，
+                // 否则横滑开头几毫米会被手势层抢走，进度条跟手性变差）。
+                bottomBarGuard = controlsShown,
                 seekEnabled = uiState.state != PlayerState.ERROR,
                 sensitivity = sensitivity,
                 durationMsProvider = { duration },
@@ -500,29 +501,24 @@ fun HanimeVideoPlayer(
             exit = fadeOut() + slideOutVertically { it },
         ) {
             PlayerBottomBar(
-                // 拖动期间时间显示拖动位置（sliderDragValue * duration），
-                // 平时显示播放器实时位置；seek 仍只在放手时执行（onProgressChangeFinished）。
-                currentTime = if (sliderDragging) {
-                    PlayerUtils.stringForTime((sliderDragValue * duration).toLong())
-                } else {
-                    PlayerUtils.stringForTime(progress.positionMs)
-                },
+                // 拖动预览（时间文字）已在底栏内部按拖动值显示，这里只传实时位置；
+                // seek 仍只在放手时执行一次（onSeekToFraction）。
+                currentTime = PlayerUtils.stringForTime(progress.positionMs),
                 totalTime = PlayerUtils.stringForTime(duration),
+                durationMs = duration,
                 progress = sliderValue,
                 buffered = progress.bufferedPercent / 100f,
                 isLooping = uiState.isLooping,
                 qualityLabel = uiState.qualities.getOrNull(uiState.currentQualityIndex)
                     ?: stringResource(R.string.clarity),
                 isFullscreen = isFullscreen,
-                onProgressChange = { fraction ->
-                    sliderDragging = true
-                    controlsShown = true
-                    sliderDragValue = fraction
+                onSliderDragStateChange = {
+                    sliderDragging = it
+                    if (it) controlsShown = true
                 },
-                onProgressChangeFinished = {
-                    sliderDragging = false
+                onSeekToFraction = { fraction ->
                     if (duration > 0) {
-                        controller.seekTo((sliderDragValue * duration).toLong())
+                        controller.seekTo((fraction * duration).toLong())
                     }
                 },
                 onToggleLooping = {

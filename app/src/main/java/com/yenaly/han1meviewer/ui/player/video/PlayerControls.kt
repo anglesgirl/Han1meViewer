@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.R
+import com.yenaly.han1meviewer.ui.player.PlayerUtils
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -293,23 +295,33 @@ internal fun PlayerTopBar(
  *
  * 时间（当前/总时长）+ 进度条（含缓冲）+ 循环 + 清晰度 + 全屏切换。
  * 清晰度点击回调携带按钮锚点坐标，供气泡弹窗定位。
+ *
+ * 拖动预览状态（dragValue/dragging）只留在这层：每帧的 onValueChange 只触发
+ * 底栏这棵小树重组，不会一路重组整个播放器；父层只收拖动开始/结束两个信号
+ * （[onSliderDragStateChange]）和松手时的最终值（[onSeekToFraction]）。
+ * seek 仍只在松手时执行一次，拖动中不 seek。
  */
 @Composable
 internal fun PlayerBottomBar(
     currentTime: String,
     totalTime: String,
+    durationMs: Long,
     progress: Float,
     buffered: Float,
     isLooping: Boolean,
     qualityLabel: String,
     isFullscreen: Boolean,
-    onProgressChange: (Float) -> Unit,
-    onProgressChangeFinished: () -> Unit,
+    onSliderDragStateChange: (Boolean) -> Unit,
+    onSeekToFraction: (Float) -> Unit,
     onToggleLooping: () -> Unit,
     onQualityClick: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit,
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 拖动中的预览值（0..1）：只在本层读写，拖动时时间文字与填充都跟它走。
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+
     FrostedGlassBar(
         modifier = modifier
             .fillMaxWidth()
@@ -322,9 +334,22 @@ internal fun PlayerBottomBar(
             PlayerSlider(
                 value = progress,
                 buffered = buffered,
-                onValueChange = onProgressChange,
-                onValueChangeFinished = onProgressChangeFinished,
-                modifier = Modifier.height(16.dp),
+                onValueChange = { fraction ->
+                    if (!dragging) {
+                        dragging = true
+                        onSliderDragStateChange(true)
+                    }
+                    dragValue = fraction
+                },
+                onValueChangeFinished = {
+                    val finalValue = dragValue
+                    dragging = false
+                    onSliderDragStateChange(false)
+                    onSeekToFraction(finalValue)
+                },
+                // 触摸生效区加高到 32dp：之前 16dp 只有一根手指一半宽，
+                // 稍偏一点就抓不到，拖动发涩；视觉轨道仍是中间 4dp。
+                modifier = Modifier.height(32.dp),
             )
             Row(
                 modifier = Modifier
@@ -333,7 +358,11 @@ internal fun PlayerBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "$currentTime / $totalTime",
+                    text = if (dragging) {
+                        "${PlayerUtils.stringForTime((dragValue * durationMs).toLong())} / $totalTime"
+                    } else {
+                        "$currentTime / $totalTime"
+                    },
                     color = Color.White.copy(alpha = 0.88f),
                     style = MaterialTheme.typography.labelMedium,
                 )
