@@ -34,3 +34,5 @@
 # ECH: Conscrypt 反射调用 getNetworkSecurityPolicy()，R8 会误杀，必须保留
 -keep class com.yenaly.han1meviewer.logic.network.ech.ConscryptEch$PolicyTrustManager { *; }
 -keep class org.conscrypt.** { *; }
+# quiche H3 JNI：类名/方法名与 Rust 侧 JNI 符号（Java_..._QuicheH3_native*）绑定，R8 改名即找不到符号
+-keep class com.yenaly.han1meviewer.logic.network.ech.QuicheH3 { *; }

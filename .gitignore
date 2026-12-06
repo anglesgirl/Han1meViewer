@@ -68,3 +68,6 @@ Thumbs.db
 
 # 忽略 debug 测试构建
 /app/build/outputs/apk/debug/
+# quiche H3 原生库：CI 每次现编，不提交 .so；Rust 构建缓存也不提交
+/app/src/main/jniLibs/
+/native-h3/target/

@@ -16,8 +16,6 @@ coreKtx = "1.19.0"
 appcompat = "1.8.0"
 material = "1.14.0"
 coroutinesAndroid = "1.11.0"
-# kathttp3：本地预编译 AAR（dev.kathttp3:kathttp3-release），与 bangumi-ech 同款
-kathttp3 = "1.0.0"
 activity = "1.13.0"
 fragment = "1.9.0"
 lifecycleViewModelKtx = "2.11.0"
@@ -121,8 +119,6 @@ test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "testJ
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "exoplayer" }
 media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "exoplayer" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "exoplayer" }
-# kathttp3：原生 H3（ngtcp2 + BoringSSL ECH），顶掉 Cronet；本地预编译 AAR 见 settings.gradle.kts
-kathttp3 = { group = "dev.kathttp3", name = "kathttp3-release", version.ref = "kathttp3" }
 
 # Other
 datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "datetime" }

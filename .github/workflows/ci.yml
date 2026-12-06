@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [ "main", "upstream-player" ]
+    branches: [ "main", "upstream-player", "quiche-h3" ]
     paths-ignore:
       - "**.md"
   workflow_dispatch:
@@ -38,6 +38,40 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      # quiche H3 原生库（quiche-h3 分支）：Rust + cargo-ndk 编 libhn1_quiche.so，
+      # 放进 app/src/main/jniLibs/arm64-v8a/，Gradle 打包时自动带进 APK。
+      # release 只出 arm64-v8a（见 app/build.gradle.kts 的 abi split），所以只编 arm64。
+      - name: Set up Rust for quiche
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install NDK and cargo-ndk
+        run: |
+          sdkmanager --install "ndk;27.0.12077973" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          command -v cargo-ndk || cargo install cargo-ndk --locked
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native-h3
+
+      - name: Build quiche native lib (arm64-v8a)
+        working-directory: native-h3
+        run: |
+          set -e
+          cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --lib
+          # quiche 构建会顺带产出 libquiche.so，只留主库 libhn1_quiche.so
+          find ../app/src/main/jniLibs -name "libquiche*.so" -delete
+          ls -la ../app/src/main/jniLibs/arm64-v8a/
+          NM=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm
+          for sym in nativeOpen nativeRead nativeClose nativeGetStatus nativeGetContentLength nativeGetContentType nativeLastError; do
+            n=$($NM -D ../app/src/main/jniLibs/arm64-v8a/libhn1_quiche.so | grep -c "Java_com_yenaly_han1meviewer_logic_network_ech_QuicheH3_$sym" || true)
+            echo "JNI $sym 命中: $n"
+            [ "$n" -gt 0 ] || { echo "✗ 缺 JNI 符号 $sym"; exit 1; }
+          done
 
       - name: Decode keystore
         run: |

@@ -1,0 +1,20 @@
+# quiche H3 流式客户端（Han1meViewer quiche-h3 测试分支）
+#
+# 分工（用户定）：quiche 只做纯 H3，不带 ECH——媒体 CDN（vdownload.hembed.com /
+# 1497203185.rsc.cdn77.org）本身不支持 ECH，ECH 仍由 Conscrypt 在 H2 路上管。
+# 因此不打 ECH 补丁、不传 ech 配置，直接用 crates.io 的 quiche 0.22。
+[package]
+name = "hn1_quiche"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "hn1_quiche"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# boringssl-vendored：在 NDK 下自己编 BoringSSL（quiche 的 ECH 走 BoringSSL 原生入口，
+# 这里不用 ECH，但 TLS 仍走它）。ffi / pkg-config-meta 不需要（只用 Rust API）。
+quiche = { version = "0.22", features = ["boringssl-vendored"] }
+rand = "0.8"
+jni = "0.21"

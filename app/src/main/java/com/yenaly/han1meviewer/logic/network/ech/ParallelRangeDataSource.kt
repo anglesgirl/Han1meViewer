@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * - 只用于 MP4（ProgressiveMediaSource）；m3u8（HLS）不走这里（分片并行是另一套）。
  * - Range 不支持 / 拿不到总长度 / 探测失败时，内部回落单线程 OkHttpDataSource，
- *   播放不受影响（与 KatHttp3DataSource 的回落同策略）。
+ *   播放不受影响（与 QuicheH3DataSource 的回落同策略）。
  * - seek 时 ExoPlayer 会重新 open()：取消旧下载、删旧临时文件、从新位置重切 4 段。
  * - 临时文件只在播放期间存在，close() 即删；大文件不进内存，不会 OOM。
  */

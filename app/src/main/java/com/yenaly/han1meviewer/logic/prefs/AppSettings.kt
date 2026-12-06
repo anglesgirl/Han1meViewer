@@ -47,7 +47,7 @@ data class NetworkSettings(
     val proxyType: Int = HProxySelector.TYPE_SYSTEM,
     val proxyIp: String = "",
     val proxyPort: Int = -1,
-    // fork 专属：媒体是否用 kathttp3（H3），默认关（走 H2）；媒体 CDN 区域与手动 IP。
+    // fork 专属：媒体是否用 quiche（H3），默认关（走 H2）；媒体 CDN 区域与手动 IP。
     val useCronet: Boolean = false,
     val mediaCdnRegion: String = "日本",
     val mediaCdnCustomIp: String = "",

@@ -13,7 +13,7 @@ import java.io.ByteArrayOutputStream
 /**
  * HLS 预取观测层（2026-12-05，用户令）。
  *
- * 包在上游 HttpDataSource（OkHttp/H2 或 kathttp3）外面，只做两件事，
+ * 包在上游 HttpDataSource（OkHttp/H2 或 quiche）外面，只做两件事，
  * 不改任何字节、不改传输行为：
  * 1. 看到 .m3u8 清单：把内容攒下来，读全后交给 [HlsSegmentPrefetcher]
  *    解析出分片表（master 只记变体，不主动选）。
