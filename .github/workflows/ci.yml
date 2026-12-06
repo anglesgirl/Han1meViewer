@@ -49,8 +49,17 @@ jobs:
 
       - name: Install NDK and cargo-ndk
         run: |
-          sdkmanager --install "ndk;27.0.12077973" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          # ubuntu-latest 自带 Android SDK，但 sdkmanager 不在 PATH 上，按路径找。
+          SDKMANAGER=""
+          for c in "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+                   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+                   /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager; do
+            [ -x "$c" ] && SDKMANAGER="$c" && break
+          done
+          [ -n "$SDKMANAGER" ] || { echo "sdkmanager not found"; exit 1; }
+          "$SDKMANAGER" --install "ndk;27.0.12077973" > /dev/null
+          SDKROOT="${SDKMANAGER%/cmdline-tools/*}"
+          echo "ANDROID_NDK_HOME=$SDKROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
           command -v cargo-ndk || cargo install cargo-ndk --locked
 
       - name: Cache Rust build
