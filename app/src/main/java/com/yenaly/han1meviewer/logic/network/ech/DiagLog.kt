@@ -78,6 +78,14 @@ object DiagLog {
         }.getOrElse { url.substringBefore('?').substringBefore('#') }
     }
 
+    /**
+     * 文本脱敏：把文本里夹带的 URL 的 query/fragment 去掉（异常 message 可能含
+     * 完整带签名 URL）。URL 本身走 [sanitize]。
+     */
+    fun sanitizeText(text: String): String {
+        return text.replace(Regex("https?://[^\\s\"'<>]+")) { m -> sanitize(m.value) }
+    }
+
     /** 截掉文件前半部分（从中点后第一个换行处起保留），失败则整个删掉。 */
     private fun trimFile(file: File) {
         try {

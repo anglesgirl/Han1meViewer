@@ -105,6 +105,24 @@ class ParallelRangeDataSource(
 
     private val downloadError = AtomicReference<Throwable?>()
 
+    /**
+     * 探测专用客户端：只取 1 字节，超时必须短（连接 3 秒 / 读取 5 秒）——
+     * 节点不通时几秒就认失败回落单线程，别让用户干等几十秒（2026-12-06
+     * 真机日志：共用 client 15s/30s 超时下探测拖到 49 秒才失败）。
+     * 从共用的 okHttpClient 派生（newBuilder），DNS（HDns）与拦截器
+     * （CdnHostRewriter）原样保留，只改超时；视频下载本身仍用 okHttpClient。
+     */
+    private val probeClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 最近一次探测失败的原因（异常类名 / http=状态码 / no-content-range 等），仅用于诊断日志。 */
+    @Volatile
+    private var lastProbeReason: String? = null
+
     /** 下载进度变化时 notify；read() 等数据时 wait 在这把锁上。 */
     private val progressLock = Object()
 
@@ -121,7 +139,7 @@ class ParallelRangeDataSource(
         val probeMs = SystemClock.elapsedRealtime() - probeStart
         if (total == null) {
             // Range 不支持 / 拿不到总长度：回落单线程，不影响播放。
-            DiagLog.log("mp4", "probe FAIL ${probeMs}ms -> single-thread ${DiagLog.sanitize(url)}")
+            DiagLog.log("mp4", "probe FAIL ${probeMs}ms reason=${lastProbeReason ?: "?"} -> single-thread ${DiagLog.sanitize(url)}")
             Log.i(TAG, "Range not supported, fallback to single-thread OkHttp: $url")
             return openViaFallback(dataSpec)
         }
@@ -149,14 +167,18 @@ class ParallelRangeDataSource(
      * 探测总长度：发 `Range: bytes=<pos>-<pos>`（只取 1 字节），读
      * `Content-Range: bytes <first>-<last>/<total>` 里的 total。
      * 回 206 且有 total 才算支持 Range；否则回 null（回落单线程）。
-     * 探测只取 1 字节，走 OkHttp（quiche 的 responseHeaders 里没有 Content-Range，
-     * 拿不到 total）；真正的 4 路并行下载才走 rangeFactory（H3/OkHttp）。
+     * 探测只取 1 字节，走探测专用 probeClient（3s/5s 短超时），不走共用的
+     * okHttpClient（15s/30s，节点不通会拖几十秒）；quiche 不做探测（它的
+     * responseHeaders 里没有 Content-Range，拿不到 total）；真正的 4 路
+     * 并行下载才走 rangeFactory（H3/OkHttp）。
+     * 失败原因记进 [lastProbeReason]（异常类名 / http 状态码 / 无 Content-Range 等）。
      */
     private fun probeTotalLength(
         url: String,
         dataSpec: DataSpec,
         headers: Map<String, String>,
     ): Long? {
+        lastProbeReason = null
         val requestBuilder = Request.Builder().url(url)
         for ((name, value) in headers) {
             if (!name.equals("Range", ignoreCase = true)) {
@@ -165,17 +187,32 @@ class ParallelRangeDataSource(
         }
         requestBuilder.header("Range", "bytes=${dataSpec.position}-${dataSpec.position}")
         return try {
-            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.code != 206) return null
-                val contentRange = response.header("Content-Range") ?: return null
+            probeClient.newCall(requestBuilder.build()).execute().use { response ->
+                if (response.code != 206) {
+                    lastProbeReason = "http=${response.code}"
+                    return null
+                }
+                val contentRange = response.header("Content-Range")
+                if (contentRange == null) {
+                    lastProbeReason = "no-content-range"
+                    return null
+                }
                 // 形如 "bytes 0-0/12345678"
-                val total = contentRange.substringAfterLast('/').toLongOrNull() ?: return null
-                if (total <= 0) return null
+                val total = contentRange.substringAfterLast('/').toLongOrNull()
+                if (total == null) {
+                    lastProbeReason = "bad-content-range"
+                    return null
+                }
+                if (total <= 0) {
+                    lastProbeReason = "total=$total"
+                    return null
+                }
                 responseCode = response.code
                 responseHeaders = response.headers.toMultimap()
                 total
             }
         } catch (e: Exception) {
+            lastProbeReason = e.javaClass.simpleName
             Log.i(TAG, "probe total length failed: ${e.message}")
             null
         }

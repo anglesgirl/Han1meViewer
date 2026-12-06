@@ -115,7 +115,10 @@ class QuicheH3DataSource(
         } catch (e: QuicheH3TransportException) {
             // H3 传输层打不开（vdownload-8 这类不支持 H3 的源站、握手失败、超时）：
             // quiche 是纯 H3 没有自动回落能力，这里手动回落 TCP。
-            DiagLog.log("h3", "open FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms -> fallback tcp ${DiagLog.sanitize(url)}")
+            // reason 直接取 e.message：抛错时已把 nativeLastError()（空时用
+            // openErrorMessage(h)）的结果写进去了（见 openViaQuiche），
+            // 这里再读 nativeLastError() 可能已被其他并发连接覆盖，不准。
+            DiagLog.log("h3", "open FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms reason=${DiagLog.sanitizeText(e.message ?: "?")} -> fallback tcp ${DiagLog.sanitize(url)}")
             Log.i(TAG, "Quiche open failed, fallback to OkHttp/TCP: $url (${e.message})")
             closeQuietly()
             return openViaFallback(dataSpec, headers)
@@ -246,7 +249,9 @@ class QuicheH3DataSource(
         val length = try {
             fallback.open(dataSpec)
         } catch (e: Exception) {
-            DiagLog.log("h3", "fallback tcp open FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - t0}ms")
+            // 回落走的是 TCP（DefaultHttpDataSource），不是 quiche：这里没有
+            // nativeLastError 可记，记异常本身的 message（同样只记类名看不出原因）。
+            DiagLog.log("h3", "fallback tcp open FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - t0}ms reason=${DiagLog.sanitizeText(e.message ?: "?")}")
             try {
                 fallback.close()
             } catch (_: Exception) {
