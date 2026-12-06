@@ -310,6 +310,20 @@ fun NetworkSettingsScreen(
             )
         }
 
+        item {
+            var useH3 by rememberSaveable { mutableStateOf(Preferences.useCronet) }
+            SettingSwitchItem(
+                title = stringResource(R.string.use_h3),
+                summary = stringResource(R.string.use_h3_summary),
+                checked = useH3,
+                iconRes = R.drawable.baseline_domain_24,
+                onCheckedChange = {
+                    useH3 = it
+                    Preferences.useCronet = it
+                },
+            )
+        }
+
         item { SettingsGroupTitle(stringResource(R.string.builtin_dns)) }
 
         item {

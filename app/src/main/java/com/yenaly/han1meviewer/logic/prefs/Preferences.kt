@@ -86,8 +86,9 @@ object Preferences {
      * host 照样改写到 CDN77（见 ExoPlayerKernel.okHttpH2DataSourceFactory）。
      * 旧 SharedPreferences 的 "use_cronet" 由 LegacySettingsMigration 迁入 DataStore。
      */
-    val useCronet: Boolean
+    var useCronet: Boolean
         get() = s.network.useCronet
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(useCronet = value)) }
 
     val playerSpeed: Float
         get() = s.player.playerSpeed
