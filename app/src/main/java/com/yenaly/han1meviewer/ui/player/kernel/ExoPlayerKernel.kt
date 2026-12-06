@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -33,6 +34,7 @@ import com.yenaly.han1meviewer.constant.USER_AGENT
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.network.ech.HlsCache
 import com.yenaly.han1meviewer.logic.network.ech.HlsPrefetchDataSource
 import com.yenaly.han1meviewer.logic.network.ech.HlsSegmentPrefetcher
@@ -135,6 +137,10 @@ class ExoPlayerKernel(
     @Volatile
     private var hlsPrefetcher: HlsSegmentPrefetcher? = null
 
+    /** 本轮进入 BUFFERING 的时间（elapsedRealtime），用于算到 READY 的耗时；0 表示未在缓冲。 */
+    @Volatile
+    private var bufferingStartMs = 0L
+
     /** release 后置位，防止已 post 未构建的播放器泄漏。 */
     @Volatile
     private var released = false
@@ -169,10 +175,15 @@ class ExoPlayerKernel(
             pushBufferedPercent()
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
+                    bufferingStartMs = SystemClock.elapsedRealtime()
                     mainHandler.post { listener?.onBuffering() }
                 }
 
                 Player.STATE_READY -> {
+                    if (bufferingStartMs > 0) {
+                        DiagLog.log("player", "ready after buffering ${SystemClock.elapsedRealtime() - bufferingStartMs}ms")
+                        bufferingStartMs = 0
+                    }
                     Log.i(TAG, "STATE_READY reached")
                     runOnPlayerThread {
                         val pwr = _exoPlayer?.playWhenReady
@@ -221,6 +232,8 @@ class ExoPlayerKernel(
 
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "onPlayerError: $error")
+            // 只记错误码 + 原因类名，不记 message（里面可能带完整 URL）。
+            DiagLog.log("player", "ERROR code=${error.errorCode} cause=${error.cause?.javaClass?.simpleName}")
             mainHandler.post { listener?.onError(error) }
         }
 
@@ -331,19 +344,23 @@ class ExoPlayerKernel(
         // TCP 走 H2（ALPN，CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
         // 注意不能用裸 DefaultHttpDataSource（HttpURLConnection），它不走 CdnHostRewriter，
         // vdownload.hembed.com 会被移动按 SNI 封掉；H2 这路必须用 OkHttp + CdnHostRewriter + HDns。
+        var routeName = "okhttp-h2"
         val httpDataSourceFactory = if (Preferences.useCronet) {
             try {
                 // 先探一下 quiche 的 .so 能不能加载，加载不起来就直接走 OkHttp/H2。
                 if (!QuicheH3.ensureLoaded()) throw IllegalStateException("Quiche unavailable")
+                routeName = "quiche-h3"
                 QuicheH3DataSource.Factory(context)
             } catch (e: Exception) {
                 Log.w(TAG, "Quiche unavailable, using OkHttp/H2", e)
+                DiagLog.log("player", "quiche unavailable -> okhttp-h2 (${e.javaClass.simpleName})")
                 okHttpH2DataSourceFactory()
             }
         } else {
             okHttpH2DataSourceFactory()
         }.setDefaultRequestProperties(headers)
         val isHls = url.contains(".m3u8")
+        DiagLog.log("player", "start type=${if (isHls) "hls" else "mp4"} route=$routeName url=${DiagLog.sanitize(url)}")
         // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令；2026-12-06 改走 H3）：
         // 每段按 httpDataSourceFactory 下——H3 开关开时走 quiche H3，关时走 OkHttp/H2；
         // 探测总长度（1 字节）与失败回落仍走 OkHttp/H2（quiche 不回 Content-Range，

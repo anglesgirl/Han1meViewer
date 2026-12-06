@@ -2,6 +2,7 @@ package com.yenaly.han1meviewer.logic.network.ech
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -85,6 +86,14 @@ class QuicheH3DataSource(
     @Volatile
     private var transferStartedFlag = false
 
+    /** open() 完成的时间（elapsedRealtime），用于算首字节耗时。 */
+    @Volatile
+    private var openCompletedMs = 0L
+
+    /** 首字节已记过（每轮 open 只记一次）。 */
+    @Volatile
+    private var firstDataLogged = false
+
     @Volatile
     private var opened = false
 
@@ -98,14 +107,22 @@ class QuicheH3DataSource(
         val url = rewriteHost(dataSpec.uri.toString())
         uri = Uri.parse(url)
         val headers = buildHeaders(dataSpec)
+        openCompletedMs = 0
+        firstDataLogged = false
+        val start = SystemClock.elapsedRealtime()
         try {
             return openViaQuiche(dataSpec, url, headers)
         } catch (e: QuicheH3TransportException) {
             // H3 传输层打不开（vdownload-8 这类不支持 H3 的源站、握手失败、超时）：
             // quiche 是纯 H3 没有自动回落能力，这里手动回落 TCP。
+            DiagLog.log("h3", "open FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms -> fallback tcp ${DiagLog.sanitize(url)}")
             Log.i(TAG, "Quiche open failed, fallback to OkHttp/TCP: $url (${e.message})")
             closeQuietly()
             return openViaFallback(dataSpec, headers)
+        } catch (e: HttpDataSource.HttpDataSourceException) {
+            // 服务器明确回答了非 2xx / Range 不满足：不回落，如实抛错。
+            DiagLog.log("h3", "open HTTP-error ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms ${DiagLog.sanitize(url)}")
+            throw e
         }
     }
 
@@ -114,6 +131,7 @@ class QuicheH3DataSource(
         url: String,
         headers: Map<String, String>,
     ): Long {
+        val t0 = SystemClock.elapsedRealtime()
         if (!QuicheH3.ensureLoaded()) {
             throw QuicheH3TransportException("Quiche unavailable")
         }
@@ -200,7 +218,9 @@ class QuicheH3DataSource(
         opened = true
         transferStarted(dataSpec)
         transferStartedFlag = true
+        openCompletedMs = SystemClock.elapsedRealtime()
         Log.i(TAG, "Quiche open h3 $url status=$responseCode bytesRemaining=$bytesRemaining peer=$peerIp")
+        DiagLog.log("h3", "open ${DiagLog.sanitize(url)} status=$responseCode bytesRemaining=$bytesRemaining peer=$peerIp ${SystemClock.elapsedRealtime() - t0}ms")
         return bytesRemaining
     }
 
@@ -213,6 +233,7 @@ class QuicheH3DataSource(
         dataSpec: DataSpec,
         headers: Map<String, String>,
     ): Long {
+        val t0 = SystemClock.elapsedRealtime()
         val props = LinkedHashMap<String, String>()
         for ((name, value) in headers) {
             if (!name.equals("Range", ignoreCase = true)) {
@@ -225,6 +246,7 @@ class QuicheH3DataSource(
         val length = try {
             fallback.open(dataSpec)
         } catch (e: Exception) {
+            DiagLog.log("h3", "fallback tcp open FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - t0}ms")
             try {
                 fallback.close()
             } catch (_: Exception) {
@@ -239,7 +261,9 @@ class QuicheH3DataSource(
         opened = true
         transferStarted(dataSpec)
         transferStartedFlag = true
+        openCompletedMs = SystemClock.elapsedRealtime()
         Log.i(TAG, "fallback open tcp $uri status=$responseCode bytesRemaining=$bytesRemaining")
+        DiagLog.log("h3", "fallback tcp open ${DiagLog.sanitize(uri.toString())} status=$responseCode ${SystemClock.elapsedRealtime() - t0}ms")
         return bytesRemaining
     }
 
@@ -263,6 +287,10 @@ class QuicheH3DataSource(
             currentChunkPos = 0
             currentChunkSize = n
             scratch
+        }
+        if (!firstDataLogged) {
+            firstDataLogged = true
+            DiagLog.log("h3", "first-data ${SystemClock.elapsedRealtime() - openCompletedMs}ms after open")
         }
         val remaining = bytesRemaining
         val maxByRemaining = if (remaining == LENGTH_UNSET) length
@@ -292,6 +320,7 @@ class QuicheH3DataSource(
         val n = QuicheH3.nativeRead(h, scratch)
         if (n < 0) {
             val detail = QuicheH3.nativeLastError().ifEmpty { QuicheH3.readErrorMessage(n) }
+            DiagLog.log("h3", "read FAIL code=$n")
             throw HttpDataSource.HttpDataSourceException(
                 "Quiche read $detail (code=$n)",
                 requireDataSpec(),

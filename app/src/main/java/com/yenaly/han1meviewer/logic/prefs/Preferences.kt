@@ -221,6 +221,11 @@ object Preferences {
         get() = s.network.mediaCdnAutoIpRegion
         set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIpRegion = value)) }
 
+    /** 诊断日志开关（2026-12-06）：开时把网络与播放流程记到 cacheDir/han1meviewer-diag.log，默认关。 */
+    var diagLogEnabled: Boolean
+        get() = s.network.diagLogEnabled
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(diagLogEnabled = value)) }
+
     /**
      * 当前生效的媒体 CDN 节点 IP 列表。优先级：
      * 自动测速选出的最快 IP > 手动填写 > 所选区域的预设 IP。

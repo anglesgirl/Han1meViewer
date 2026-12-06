@@ -275,6 +275,11 @@
     <string name="use_backup_media_cdn_summary">將圖片與影片的CDN主機替換為備選，解決部分網路下主要CDN不可用的問題。</string>
     <string name="use_h3">使用 H3（quiche）</string>
     <string name="use_h3_summary">圖片與影片走 HTTP/3（QUIC），關閉則走 HTTP/2；H3 打不開會自動回落。</string>
+    <string name="diag_log">診斷日誌</string>
+    <string name="diag_log_summary">記錄網絡與播放流程（含每步耗時），用於排查載入慢或載入失敗。預設關閉。</string>
+    <string name="share_diag_log">分享診斷日誌</string>
+    <string name="share_diag_log_summary">把診斷日誌檔案分享出去，方便排查問題。</string>
+    <string name="diag_log_empty">還沒有診斷日誌：請先打開診斷日誌開關，再操作一次。</string>
     <string name="media_cdn_region">媒體 CDN 節點</string>
     <string name="media_cdn_region_auto">自動（系統 DNS）</string>
     <string name="media_cdn_region_preset">預設</string>

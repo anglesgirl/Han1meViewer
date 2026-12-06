@@ -1,6 +1,7 @@
 package com.yenaly.han1meviewer.logic.network.ech
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import coil3.ImageLoader
 import coil3.decode.DataSource
@@ -40,17 +41,28 @@ class QuicheH3ImageFetcher(
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult {
+        val start = SystemClock.elapsedRealtime()
         val rewritten = rewriteHost(url)
         val target = rewritten.toString()
         // 与视频一致，尊重 useCronet 开关：关了就直接走 OkHttp/H2，不再先试 quiche。
         if (Preferences.useCronet) {
             try {
-                return fetchViaQuiche(target)
+                val result = fetchViaQuiche(target)
+                DiagLog.log("img", "h3 ${DiagLog.sanitize(target)} ${SystemClock.elapsedRealtime() - start}ms")
+                return result
             } catch (e: Exception) {
+                DiagLog.log("img", "h3 FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms ${DiagLog.sanitize(target)} -> okhttp")
                 Log.i(TAG, "Quiche image fetch failed, fallback to OkHttp: $target (${e.message})")
             }
         }
-        return fetchViaOkHttp(target)
+        return try {
+            val result = fetchViaOkHttp(target)
+            DiagLog.log("img", "okhttp ${DiagLog.sanitize(target)} ${SystemClock.elapsedRealtime() - start}ms")
+            result
+        } catch (e: Exception) {
+            DiagLog.log("img", "okhttp FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms ${DiagLog.sanitize(target)}")
+            throw e
+        }
     }
 
     /** vdownload.hembed.com → 1497203185.rsc.cdn77.org（与 CdnHostRewriter 同一张表）。 */

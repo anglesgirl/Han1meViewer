@@ -56,6 +56,9 @@ data class NetworkSettings(
     val mediaCdnAutoPick: Boolean = false,
     val mediaCdnAutoIp: String = "",
     val mediaCdnAutoIpRegion: String = "",
+    // 诊断日志开关（2026-12-06，用户令）：开时把网络与播放流程记到
+    // cacheDir/han1meviewer-diag.log，默认关（正式版绝不能默认开）。
+    val diagLogEnabled: Boolean = false,
 ) {
     /** 启用自定义镜像站时以镜像站为基准，否则用当前域名；保证以 `/` 结尾。 */
     val baseUrl: String
