@@ -6,20 +6,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.R
-import com.yenaly.han1meviewer.logic.prefs.AppDataStore
+import com.yenaly.han1meviewer.logic.prefs.AppSettings
 import com.yenaly.han1meviewer.ui.navigation.settings.toPrettySensitivityString
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
 import com.yenaly.han1meviewer.ui.settings.screen.PlayerSettingsScreen
 import com.yenaly.han1meviewer.ui.settings.screen.PlayerSettingsUiState
+import com.yenaly.han1meviewer.ui.settings.viewmodel.PlayerSettingsViewModel
 
 @Composable
 fun PlayerSettingsRouteScreen() {
     val context = LocalContext.current
-    val settings by AppDataStore.settings.state.collectAsStateWithLifecycle()
-    val uiState = remember(settings, context) { buildPlayerSettingsUiState(context) }
+    val viewModel: PlayerSettingsViewModel = hiltViewModel()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val uiState = remember(settings, context) { buildPlayerSettingsUiState(settings, context) }
 
     PlayerSettingsScreen(
         state = uiState,
@@ -41,40 +43,29 @@ fun PlayerSettingsRouteScreen() {
             stringResource(R.string.d_speed_times, 3.8f) to "3.8",
             stringResource(R.string.d_speed_times, 4f) to "4",
         ),
-        onShowBottomProgressChange = { enabled ->
-            AppDataStore.settings.set { it.copy(player = it.player.copy(showBottomProgress = enabled)) }
-        },
-        onPlayerSpeedChange = { speed ->
-            AppDataStore.settings.set {
-                it.copy(player = it.player.copy(playerSpeed = speed.toFloatOrNull() ?: it.player.playerSpeed))
-            }
-        },
-        onLongPressSpeedChange = { times ->
-            AppDataStore.settings.set {
-                it.copy(player = it.player.copy(longPressSpeedTimes = times.toFloatOrNull() ?: it.player.longPressSpeedTimes))
-            }
-        },
-        onSlideSensitivityChange = { sensitivity ->
-            AppDataStore.settings.set { it.copy(player = it.player.copy(slideSensitivity = sensitivity)) }
-        },
+        onShowBottomProgressChange = viewModel::setShowBottomProgress,
+        onPlayerSpeedChange = viewModel::setSpeed,
+        onLongPressSpeedChange = viewModel::setLongPressSpeedTimes,
+        onSlideSensitivityChange = viewModel::setSlideSensitivity,
     )
 }
 
-private fun buildPlayerSettingsUiState(context: Context): PlayerSettingsUiState {
-    val currentSpeed = Preferences.playerSpeed
-    val currentLongPressSpeed = Preferences.longPressSpeedTime
+private fun buildPlayerSettingsUiState(settings: AppSettings, context: Context): PlayerSettingsUiState {
+    val player = settings.player
+    val currentSpeed = player.playerSpeed
+    val currentLongPressSpeed = player.longPressSpeedTimes
     val speedDisplay = PlayerDefaults.speedStringArray.getOrElse(
         PlayerDefaults.speedArray.indexOfFirst { it == currentSpeed }.takeIf { it >= 0 }
             ?: PlayerDefaults.DEF_SPEED_INDEX
     ) { PlayerDefaults.speedStringArray[PlayerDefaults.DEF_SPEED_INDEX] }
     val longPressDisplay = context.getString(R.string.d_speed_times, currentLongPressSpeed)
     return PlayerSettingsUiState(
-        showBottomProgress = Preferences.showBottomProgress,
+        showBottomProgress = player.showBottomProgress,
         playerSpeed = currentSpeed.toString(),
         playerSpeedLabel = speedDisplay,
         longPressSpeedTimes = currentLongPressSpeed.toString(),
         longPressSpeedTimesLabel = longPressDisplay,
-        slideSensitivity = Preferences.slideSensitivity,
-        slideSensitivitySummary = toPrettySensitivityString(context, Preferences.slideSensitivity),
+        slideSensitivity = player.slideSensitivity,
+        slideSensitivitySummary = toPrettySensitivityString(context, player.slideSensitivity),
     )
 }
