@@ -95,7 +95,9 @@ struct PooledConn {
     #[allow(dead_code)]
     host: String,
     conn: quiche::Connection,
-    h3: H3Connection,
+    /// H3 连接：握手完成、ALPN "h3" 协商出来之后才建（with_transport 要求握手已完成，
+    /// 建连时调必然报 InternalError）。握手前为 None。
+    h3: Option<H3Connection>,
     streams: HashMap<u64, StreamState>,
     last_used: Instant,
 }
@@ -140,67 +142,69 @@ fn pump(p: &mut PooledConn) {
             Err(_) => break,
         }
     }
-    // H3 事件
-    loop {
-        match p.h3.poll(&mut p.conn) {
-            Ok((sid, ev)) => match ev {
-                quiche::h3::Event::Headers { list, .. } => {
-                    if let Some(s) = p.streams.get_mut(&sid) {
-                        for h in &list {
-                            let name =
-                                String::from_utf8_lossy(NameValue::name(h)).to_lowercase();
-                            let value =
-                                String::from_utf8_lossy(NameValue::value(h)).to_string();
-                            if name == ":status" {
-                                s.status = value.parse().unwrap_or(0);
-                            } else if name == "content-length" {
-                                s.content_length = value.parse().unwrap_or(-1);
-                            } else if name == "content-type" {
-                                s.content_type =
-                                    value.split(';').next().unwrap_or("").trim().to_string();
+    // H3 事件：握手完成前 h3 还没建（None），跳过；握手包本身由上面的收发处理。
+    if let Some(h3) = &mut p.h3 {
+        loop {
+            match h3.poll(&mut p.conn) {
+                Ok((sid, ev)) => match ev {
+                    quiche::h3::Event::Headers { list, .. } => {
+                        if let Some(s) = p.streams.get_mut(&sid) {
+                            for h in &list {
+                                let name =
+                                    String::from_utf8_lossy(NameValue::name(h)).to_lowercase();
+                                let value =
+                                    String::from_utf8_lossy(NameValue::value(h)).to_string();
+                                if name == ":status" {
+                                    s.status = value.parse().unwrap_or(0);
+                                } else if name == "content-length" {
+                                    s.content_length = value.parse().unwrap_or(-1);
+                                } else if name == "content-type" {
+                                    s.content_type =
+                                        value.split(';').next().unwrap_or("").trim().to_string();
+                                }
                             }
-                        }
-                        s.headers_done = true;
-                    }
-                }
-                quiche::h3::Event::Data => {
-                    let mut d = vec![0u8; 65535];
-                    match p.h3.recv_body(&mut p.conn, sid, &mut d) {
-                        Ok(n) => {
-                            if let Some(s) = p.streams.get_mut(&sid) {
-                                s.buf.extend(d[..n].iter().copied());
-                            }
-                        }
-                        Err(quiche::h3::Error::Done) => {}
-                        Err(e) => {
-                            if let Some(s) = p.streams.get_mut(&sid) {
-                                s.error = Some(format!("recv_body: {:?}", e));
-                            }
+                            s.headers_done = true;
                         }
                     }
-                }
-                quiche::h3::Event::Finished => {
-                    if let Some(s) = p.streams.get_mut(&sid) {
-                        s.finished = true;
+                    quiche::h3::Event::Data => {
+                        let mut d = vec![0u8; 65535];
+                        match h3.recv_body(&mut p.conn, sid, &mut d) {
+                            Ok(n) => {
+                                if let Some(s) = p.streams.get_mut(&sid) {
+                                    s.buf.extend(d[..n].iter().copied());
+                                }
+                            }
+                            Err(quiche::h3::Error::Done) => {}
+                            Err(e) => {
+                                if let Some(s) = p.streams.get_mut(&sid) {
+                                    s.error = Some(format!("recv_body: {:?}", e));
+                                }
+                            }
+                        }
                     }
-                }
-                quiche::h3::Event::Reset(code) => {
-                    if let Some(s) = p.streams.get_mut(&sid) {
-                        s.error = Some(format!("stream reset: {}", code));
-                        s.finished = true;
+                    quiche::h3::Event::Finished => {
+                        if let Some(s) = p.streams.get_mut(&sid) {
+                            s.finished = true;
+                        }
                     }
-                }
-                quiche::h3::Event::PriorityUpdate | quiche::h3::Event::GoAway => {}
-            },
-            Err(quiche::h3::Error::Done) => break,
-            Err(e) => {
-                let msg = format!("h3 poll: {:?}", e);
-                for s in p.streams.values_mut() {
-                    if !s.finished && s.error.is_none() {
-                        s.error = Some(msg.clone());
+                    quiche::h3::Event::Reset(code) => {
+                        if let Some(s) = p.streams.get_mut(&sid) {
+                            s.error = Some(format!("stream reset: {}", code));
+                            s.finished = true;
+                        }
                     }
+                    quiche::h3::Event::PriorityUpdate | quiche::h3::Event::GoAway => {}
+                },
+                Err(quiche::h3::Error::Done) => break,
+                Err(e) => {
+                    let msg = format!("h3 poll: {:?}", e);
+                    for s in p.streams.values_mut() {
+                        if !s.finished && s.error.is_none() {
+                            s.error = Some(msg.clone());
+                        }
+                    }
+                    break;
                 }
-                break;
             }
         }
     }
@@ -269,19 +273,18 @@ fn create_conn(host: &str, peer: SocketAddr) -> Result<Arc<Mutex<PooledConn>>, (
 
     let scid_bytes: [u8; 16] = rand::random();
     let scid = quiche::ConnectionId::from_vec(scid_bytes.to_vec());
-    let mut conn = quiche::connect(Some(host), &scid, local_addr, peer, &mut config)
+    let conn = quiche::connect(Some(host), &scid, local_addr, peer, &mut config)
         .map_err(|e| (ERR_HANDSHAKE_FAILED, format!("quiche::connect: {:?}", e)))?;
-    let h3_config =
-        H3Config::new().map_err(|e| (ERR_H3_SETUP, format!("H3Config: {:?}", e)))?;
-    let h3 = H3Connection::with_transport(&mut conn, &h3_config)
-        .map_err(|e| (ERR_H3_SETUP, format!("H3 with_transport: {:?}", e)))?;
+    // 注意：这里不能建 H3——H3Connection::with_transport 要求 QUIC 握手已完成、
+    // ALPN "h3" 已协商出来；此时握手还没做，调了必然报 InternalError（-6）。
+    // H3 在 get_or_create_conn 里握手确认 is_established() 之后再建。
     Ok(Arc::new(Mutex::new(PooledConn {
         socket,
         local_addr,
         peer,
         host: host.to_string(),
         conn,
-        h3,
+        h3: None,
         streams: HashMap::new(),
         last_used: Instant::now(),
     })))
@@ -342,6 +345,15 @@ fn get_or_create_conn(
             return Err((ERR_HANDSHAKE_TIMEOUT, "handshake timeout 10s".to_string()));
         }
         std::thread::sleep(POLL_INTERVAL);
+    }
+    // 握手已完成、ALPN "h3" 已协商，现在才能建 H3 连接；建好再进连接池。
+    {
+        let mut p = pooled.lock().unwrap();
+        let h3_config =
+            H3Config::new().map_err(|e| (ERR_H3_SETUP, format!("H3Config: {:?}", e)))?;
+        let h3 = H3Connection::with_transport(&mut p.conn, &h3_config)
+            .map_err(|e| (ERR_H3_SETUP, format!("H3 with_transport: {:?}", e)))?;
+        p.h3 = Some(h3);
     }
     {
         let mut pool = POOL.lock().unwrap();
@@ -414,7 +426,17 @@ fn quiche_open(
         pump(&mut p);
         // 经 MutexGuard 解构出两个不相交字段的可变借用（直接 p.h3.send_request(&mut p.conn)
         // 会被借用检查器拒绝：两次 &mut *p 借用无法证明不相交）。
+        // h3 握手后才建；到这里理论上一定是 Some，None 时报明确错误、不崩。
         let PooledConn { h3, conn, .. } = &mut *p;
+        let h3 = match h3.as_mut() {
+            Some(h3) => h3,
+            None => {
+                return Err((
+                    ERR_H3_SETUP,
+                    "h3 not initialized (handshake not completed)".to_string(),
+                ))
+            }
+        };
         match h3.send_request(conn, &hdrs, true) {
             Ok(id) => id,
             Err(e) => return Err((ERR_SEND_REQUEST, format!("send_request: {:?}", e))),
