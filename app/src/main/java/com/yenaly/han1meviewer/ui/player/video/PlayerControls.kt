@@ -300,6 +300,9 @@ internal fun PlayerTopBar(
  * 底栏这棵小树重组，不会一路重组整个播放器；父层只收拖动开始/结束两个信号
  * （[onSliderDragStateChange]）和松手时的最终值（[onSeekToFraction]）。
  * seek 仍只在松手时执行一次，拖动中不 seek。
+ * 松手值以进度条结束回调携带的最终值为准（不能只依赖上一次 onValueChange：
+ * 点击位置恰好等于当前值时不会触发 onValueChange，但仍会触发结束回调）；
+ * 拖动被外层抢走而无结束回调时走 [onSliderDragCancelled]，只解除「拖动中」不 seek。
  */
 @Composable
 internal fun PlayerBottomBar(
@@ -313,6 +316,7 @@ internal fun PlayerBottomBar(
     isFullscreen: Boolean,
     onSliderDragStateChange: (Boolean) -> Unit,
     onSeekToFraction: (Float) -> Unit,
+    onSliderDragCancelled: () -> Unit,
     onToggleLooping: () -> Unit,
     onQualityClick: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit,
     onToggleFullscreen: () -> Unit,
@@ -341,11 +345,19 @@ internal fun PlayerBottomBar(
                     }
                     dragValue = fraction
                 },
-                onValueChangeFinished = {
-                    val finalValue = dragValue
+                // 以进度条结束回调携带的最终值为准 seek：点在当前位置时
+                // onValueChange 不触发，dragValue 是旧值，不能用它。
+                onValueChangeFinished = { fraction ->
+                    dragValue = fraction
                     dragging = false
                     onSliderDragStateChange(false)
-                    onSeekToFraction(finalValue)
+                    onSeekToFraction(fraction)
+                },
+                // 已变更值后拖动被外层抢走、无结束回调：不 seek，只解除「拖动中」。
+                onDragCancelled = {
+                    dragging = false
+                    onSliderDragStateChange(false)
+                    onSliderDragCancelled()
                 },
                 // 触摸生效区加高到 32dp：之前 16dp 只有一根手指一半宽，
                 // 稍偏一点就抓不到，拖动发涩；视觉轨道仍是中间 4dp。
