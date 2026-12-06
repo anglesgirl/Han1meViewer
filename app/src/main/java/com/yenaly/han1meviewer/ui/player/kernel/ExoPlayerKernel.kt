@@ -344,10 +344,10 @@ class ExoPlayerKernel(
             okHttpH2DataSourceFactory()
         }.setDefaultRequestProperties(headers)
         val isHls = url.contains(".m3u8")
-        // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令）：
-        // 底层仍是 OkHttp/H2（HDns + CdnHostRewriter），与 H2 视频源同一配置；
-        // 不走 quiche（H3/QUIC 在 CDN77 下不稳）。m3u8（HLS）不走这里，
-        // 分片并行是另一套（见下）。
+        // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令；2026-12-06 改走 H3）：
+        // 每段按 httpDataSourceFactory 下——H3 开关开时走 quiche H3，关时走 OkHttp/H2；
+        // 探测总长度（1 字节）与失败回落仍走 OkHttp/H2（quiche 不回 Content-Range，
+        // 拿不到 total；回落单线程本就是 OkHttp）。
         // HLS（m3u8）走分片并行预取（2026-12-05，用户令，javchu 站是 m3u8）：
         // 播到第 i 个分片时 3 线程并行下 i+1..i+3 进磁盘缓存（SimpleCache），
         // 播放器随后请求直接读缓存。链路：DefaultDataSource → CacheDataSource
@@ -379,7 +379,7 @@ class ExoPlayerKernel(
         } else {
             DefaultDataSource.Factory(
                 context,
-                ParallelRangeDataSource.Factory(context, okHttpH2Client())
+                ParallelRangeDataSource.Factory(context, okHttpH2Client(), httpDataSourceFactory)
                     .setDefaultRequestProperties(headers),
             )
         }

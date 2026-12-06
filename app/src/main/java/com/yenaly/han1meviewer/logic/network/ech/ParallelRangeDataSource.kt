@@ -27,10 +27,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * MP4（progressive）4 线程分段并行下载 DataSource（2026-12-05，用户令）。
  *
- * 原理：把文件按字节切成 4 段，每段一个线程用 HTTP Range 并行下载（OkHttp/H2，
- * 与 H2 视频源同一配置：HDns + CdnHostRewriter），写到 cacheDir 临时文件；
- * read() 按顺序从临时文件取字节，取不到就等（30 秒上限）。CDN77 单连接慢，
- * 4 路并行能把总带宽跑起来。
+ * 原理：把文件按字节切成 4 段，每段一个线程用 HTTP Range 并行下载（rangeFactory：
+ * H3 开关开时走 quiche H3，关时走 OkHttp/H2，与 H2 视频源同一配置：HDns +
+ * CdnHostRewriter），写到 cacheDir 临时文件；read() 按顺序从临时文件取字节，
+ * 取不到就等（30 秒上限）。CDN77 单连接慢，4 路并行能把总带宽跑起来。
  *
  * - 只用于 MP4（ProgressiveMediaSource）；m3u8（HLS）不走这里（分片并行是另一套）。
  * - Range 不支持 / 拿不到总长度 / 探测失败时，内部回落单线程 OkHttpDataSource，
@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicReference
 class ParallelRangeDataSource(
     private val context: Context,
     private val okHttpClient: OkHttpClient,
+    private val rangeFactory: HttpDataSource.Factory,
     private val defaultRequestProperties: HttpDataSource.RequestProperties,
 ) : BaseDataSource(true), HttpDataSource {
 
@@ -140,6 +141,8 @@ class ParallelRangeDataSource(
      * 探测总长度：发 `Range: bytes=<pos>-<pos>`（只取 1 字节），读
      * `Content-Range: bytes <first>-<last>/<total>` 里的 total。
      * 回 206 且有 total 才算支持 Range；否则回 null（回落单线程）。
+     * 探测只取 1 字节，走 OkHttp（quiche 的 responseHeaders 里没有 Content-Range，
+     * 拿不到 total）；真正的 4 路并行下载才走 rangeFactory（H3/OkHttp）。
      */
     private fun probeTotalLength(
         url: String,
@@ -214,6 +217,8 @@ class ParallelRangeDataSource(
     }
 
     /** 下一段：Range bytes=<绝对位置>-<绝对位置>，边读边写临时文件对应偏移。
+     * 走 rangeFactory（H3 开关开时 quiche H3，关时 OkHttp/H2）：每段开一个
+     * DataSource（DataSpec 自带 position/length，Range 由它自己发），读满该段。
      * 只写自己那一代的 RAF（构造时传入），代数变了（seek/重开）立刻停，
      * 绝不写新 open 的文件；报错也只在自己还是当前代时才记。 */
     private fun downloadRange(
@@ -226,40 +231,45 @@ class ParallelRangeDataSource(
         raf: RandomAccessFile,
     ) {
         val rangeStart = basePosition + range.first
-        val rangeEnd = basePosition + range.last + 1 // LongRange 是闭区间，转半开
-        val requestBuilder = Request.Builder().url(url)
-        for ((name, value) in headers) {
-            if (!name.equals("Range", ignoreCase = true)) {
-                requestBuilder.header(name, value)
-            }
-        }
-        requestBuilder.header("Range", "bytes=$rangeStart-${rangeEnd - 1}")
+        val rangeLength = range.last - range.first + 1
+        val rangeSpec = DataSpec(
+            Uri.parse(url),
+            rangeStart,
+            rangeLength,
+            null,
+            0,
+            headers.filterKeys { !it.equals("Range", ignoreCase = true) },
+        )
+        val ds = rangeFactory.createDataSource()
         try {
-            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.code != 206) {
-                    throw IOException("Range request HTTP ${response.code}")
+            ds.open(rangeSpec)
+            if (ds.responseCode != 206) {
+                throw IOException("Range request HTTP ${ds.responseCode}")
+            }
+            val buf = ByteArray(64 * 1024)
+            var written = 0L
+            while (!closed.get() && generation == currentGeneration && written < rangeLength) {
+                val n = ds.read(buf, 0, minOf(buf.size.toLong(), rangeLength - written).toInt())
+                if (n == -1) break
+                if (n == 0) continue
+                synchronized(raf) {
+                    raf.seek(range.first + written)
+                    raf.write(buf, 0, n)
                 }
-                val body = response.body ?: throw IOException("Empty body for range $index")
-                val source = body.source()
-                val buf = ByteArray(64 * 1024)
-                var written = 0L
-                while (!closed.get() && generation == currentGeneration) {
-                    val n = source.read(buf)
-                    if (n == -1) break
-                    synchronized(raf) {
-                        raf.seek(range.first + written)
-                        raf.write(buf, 0, n)
-                    }
-                    written += n
-                    rangeProgress[index].set(written)
-                    synchronized(progressLock) { progressLock.notifyAll() }
-                }
+                written += n
+                rangeProgress[index].set(written)
+                synchronized(progressLock) { progressLock.notifyAll() }
             }
         } catch (e: Exception) {
             if (!closed.get() && generation == currentGeneration) {
                 downloadError.compareAndSet(null, e)
                 synchronized(progressLock) { progressLock.notifyAll() }
                 Log.i(TAG, "range $index download failed: ${e.message}")
+            }
+        } finally {
+            try {
+                ds.close()
+            } catch (_: Exception) {
             }
         }
     }
@@ -511,6 +521,7 @@ class ParallelRangeDataSource(
     class Factory(
         private val context: Context,
         private val okHttpClient: OkHttpClient,
+        private val rangeFactory: HttpDataSource.Factory,
     ) : HttpDataSource.BaseFactory() {
         override fun createDataSourceInternal(
             defaultRequestProperties: HttpDataSource.RequestProperties,
@@ -518,6 +529,7 @@ class ParallelRangeDataSource(
             return ParallelRangeDataSource(
                 context.applicationContext,
                 okHttpClient,
+                rangeFactory,
                 defaultRequestProperties,
             )
         }
