@@ -232,14 +232,12 @@ class ParallelRangeDataSource(
     ) {
         val rangeStart = basePosition + range.first
         val rangeLength = range.last - range.first + 1
-        val rangeSpec = DataSpec(
-            Uri.parse(url),
-            rangeStart,
-            rangeLength,
-            null,
-            0,
-            headers.filterKeys { !it.equals("Range", ignoreCase = true) },
-        )
+        val rangeSpec = DataSpec.Builder()
+            .setUri(Uri.parse(url))
+            .setPosition(rangeStart)
+            .setLength(rangeLength)
+            .setHttpRequestHeaders(headers.filterKeys { !it.equals("Range", ignoreCase = true) })
+            .build()
         val ds = rangeFactory.createDataSource()
         try {
             ds.open(rangeSpec)
