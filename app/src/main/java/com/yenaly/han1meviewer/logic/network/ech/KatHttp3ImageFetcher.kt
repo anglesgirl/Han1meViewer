@@ -9,6 +9,9 @@ import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
+import com.yenaly.han1meviewer.constant.USER_AGENT
+import com.yenaly.han1meviewer.logic.prefs.Preferences
+import dev.kathttp3.KatHttp3Header
 import dev.kathttp3.KatHttp3Request
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -39,10 +42,15 @@ class KatHttp3ImageFetcher(
     override suspend fun fetch(): FetchResult {
         val rewritten = rewriteHost(url)
         val target = rewritten.toString()
-        try {
-            return fetchViaKatHttp3(target)
-        } catch (e: Exception) {
-            Log.i(TAG, "KatHttp3 image fetch failed, fallback to OkHttp: $target (${e.message})")
+        // 与视频一致，尊重 useCronet 开关：关了就直接走 OkHttp/H2，不再先试 kathttp3。
+        // 否则用户关掉 H3 后视频走 H2 能播，图片却还先试 H3（UDP/QUIC），
+        // 在新加坡节点这类 UDP 不通的网络上 kathttp3 挂起 30 秒才回落，封面一直转圈。
+        if (Preferences.useCronet) {
+            try {
+                return fetchViaKatHttp3(target)
+            } catch (e: Exception) {
+                Log.i(TAG, "KatHttp3 image fetch failed, fallback to OkHttp: $target (${e.message})")
+            }
         }
         return fetchViaOkHttp(target)
     }
@@ -56,7 +64,13 @@ class KatHttp3ImageFetcher(
     private suspend fun fetchViaKatHttp3(url: String): FetchResult {
         val client = KatHttp3MediaClient.getOrNull(context)
             ?: throw IOException("KatHttp3 unavailable")
-        val response = client.execute(KatHttp3Request("GET", url))
+        val response = client.execute(
+            KatHttp3Request(
+                "GET",
+                url,
+                headers = listOf(KatHttp3Header("User-Agent", USER_AGENT))
+            )
+        )
         if (response.status !in 200..299) {
             throw IOException("KatHttp3 HTTP ${response.status} for $url")
         }
@@ -73,7 +87,7 @@ class KatHttp3ImageFetcher(
     }
 
     private fun fetchViaOkHttp(url: String): FetchResult {
-        val request = Request.Builder().url(url).build()
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("OkHttp HTTP ${response.code} for $url")
             val responseBody = response.body ?: throw IOException("Empty body for $url")
