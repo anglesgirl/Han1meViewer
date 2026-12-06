@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedButton
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -58,12 +57,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.entity.HKeyframeEntity
+import com.yenaly.han1meviewer.logic.prefs.Preferences
+import com.yenaly.han1meviewer.ui.component.animation.WalkingCatAnimation
 import com.yenaly.han1meviewer.ui.component.dialog.ConfirmDialog
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
-import com.yenaly.han1meviewer.ui.component.animation.WalkingCatAnimation
 import com.yenaly.han1meviewer.ui.player.HanimePlayerController
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
 import com.yenaly.han1meviewer.ui.player.PlayerEvent
@@ -92,7 +91,7 @@ private val KeepScreenOnOwner = AtomicReference<Any?>(null)
  * 3. 手势层（[Modifier.playerGestures]）
  * 4. 控件层（顶栏/底栏/中键/锁/倒计时/迷你进度条）
  * 5. 浮层（手势指示、从头开始、重试）
- * 6. 侧边弹窗（倍速/清晰度/关键帧）
+ * 6. 侧边弹窗（倍速/清晰度/版本/关键帧）
  *
  * @param controller 播放器控制器（唯一状态来源）
  * @param playerSurface 可移动的视频 Surface（[com.yenaly.han1meviewer.ui.player.surface.rememberMovablePlayerSurface] 的返回值）
@@ -104,11 +103,15 @@ private val KeepScreenOnOwner = AtomicReference<Any?>(null)
  * @param videoInfoLoading 页面视频信息仍在加载（此时无可播链接，中键显示
  *   loading 而非播放键，避免点击触发「跳转浏览器」兜底）
  * @param onNoVideoUrl 无可播放链接时点击中键
+ * @param versionOptions 同一影片的版本列表（通常版 / 全裸版…），仅多版本影片非空；
+ *   非空时底栏显示当前版本胶囊，点击弹出气泡切换
+ * @param currentVersionIndex 当前版本在 [versionOptions] 中的下标
+ * @param onSwitchVersion 用户在气泡中选择了版本（下标同 [versionOptions]）；
+ *   播放器只负责上报，换源由页面经 [HanimePlayerController.switchVideoUrls] 完成
  * @param onAddHKeyframeAt 长按🥵在当前时刻添加关键帧（页面校验暂停状态）
  * @param onEditKeyframe 编辑关键帧
  * @param onDeleteKeyframe 删除关键帧
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HanimeVideoPlayer(
     controller: HanimePlayerController,
@@ -121,6 +124,9 @@ fun HanimeVideoPlayer(
     onGoHome: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onNoVideoUrl: () -> Unit,
+    versionOptions: List<PlayerVersionOption> = emptyList(),
+    currentVersionIndex: Int = 0,
+    onSwitchVersion: (Int) -> Unit = {},
     onAddHKeyframeAt: (positionMs: Long) -> Unit,
     onEditKeyframe: (HKeyframeEntity.Keyframe) -> Unit,
     onDeleteKeyframe: (HKeyframeEntity.Keyframe) -> Unit,
@@ -528,6 +534,7 @@ fun HanimeVideoPlayer(
                 progress = sliderValue,
                 buffered = progress.bufferedPercent / 100f,
                 isLooping = uiState.isLooping,
+                versionTitle = versionOptions.getOrNull(currentVersionIndex)?.title,
                 qualityLabel = uiState.qualities.getOrNull(uiState.currentQualityIndex)
                     ?: stringResource(R.string.clarity),
                 isFullscreen = isFullscreen,
@@ -554,6 +561,9 @@ fun HanimeVideoPlayer(
                             GlobalToasts.ToastLevel.SUCCESS
                         },
                     )
+                },
+                onVersionClick = { coords ->
+                    openBubble(PlayerSheetType.Version, coords, preferAbove = true)
                 },
                 onQualityClick = { coords ->
                     openBubble(PlayerSheetType.Quality, coords, preferAbove = true)
@@ -603,7 +613,7 @@ fun HanimeVideoPlayer(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 12. 气泡弹窗（倍速/清晰度）：指向触发按钮，弹出期间控件保持显示
+        // 12. 气泡弹窗（倍速/清晰度/版本）：指向触发按钮，弹出期间控件保持显示
         if (bubble != null) {
             // 点击气泡外区域关闭（吞掉点击，不透传给播放器手势）
             BubbleDismissScrim(
@@ -613,6 +623,7 @@ fun HanimeVideoPlayer(
             val itemCount = when (bubble) {
                 PlayerSheetType.Speed -> PlayerDefaults.speedArray.size
                 PlayerSheetType.Quality -> uiState.qualities.size.coerceAtLeast(1)
+                PlayerSheetType.Version -> versionOptions.size.coerceAtLeast(1)
                 else -> 1
             }
             PlayerBubblePopup(
@@ -641,6 +652,16 @@ fun HanimeVideoPlayer(
                             bubble = null
                         },
                     )
+
+                    PlayerSheetType.Version -> VersionBubble(
+                        options = versionOptions,
+                        currentIndex = currentVersionIndex,
+                        onSelect = { index ->
+                            bubble = null
+                            if (index != currentVersionIndex) onSwitchVersion(index)
+                        },
+                    )
+
 
                     else -> Unit
                 }
@@ -679,7 +700,6 @@ fun HanimeVideoPlayer(
  * @param controlsVisible 控件层是否可见（播放中的暂停键随其显隐）
  * @param gestureLocked 手势已锁定：只保留锁开关，播放键一并隐藏
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerCenterArea(
     state: PlayerState,
