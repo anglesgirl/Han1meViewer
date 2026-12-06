@@ -264,9 +264,7 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="use_backup_media_cdn_summary">Switch the CDN hosts for images and videos to the backup options to resolve issues where the primary CDN is unavailable on certain networks.</string>
     <string name="media_cdn_auto_pick">Auto speed test (pick fastest)</string>
     <string name="media_cdn_auto_pick_summary">Auto speed test: %1$s %2$s</string>
-    <string name="media_cdn_start_speed_test">Start speed test</string>
     <string name="media_cdn_retest">Retest</string>
-    <string name="media_cdn_testing">Testing…</string>
     <string name="media_cdn_fastest">Fastest</string>
     <string name="custom_hosts">Custom Hosts</string>
     <string name="custom_hosts_format">Multiple IPs separated by commas, e.g. 1.2.3.4,5.6.7.8</string>
