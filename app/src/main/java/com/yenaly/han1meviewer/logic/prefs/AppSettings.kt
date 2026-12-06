@@ -47,11 +47,10 @@ data class NetworkSettings(
     val proxyType: Int = HProxySelector.TYPE_SYSTEM,
     val proxyIp: String = "",
     val proxyPort: Int = -1,
-    // fork 专属：媒体是否用 kathttp3（H3），默认关（走 H2）；媒体 CDN 区域与手动 IP
-    // 已废弃（2026-12-06，用户令：不做自定义 IP，改走阿里云实时解析 + 测速选最快）。
+    // fork 专属：媒体 CDN 区域与手动 IP 已废弃（2026-12-06，用户令：
+    // 不做自定义 IP，改走阿里云实时解析 + 测速选最快）。
     // mediaCdnRegion 默认改为空（不指定），旧值仍由 mediaCdnNodeIps 兜底读到，
     // 直到用户在媒体 CDN 对话框里重新测速选出最快 IP 或选“不指定”。
-    val useCronet: Boolean = false,
     val mediaCdnRegion: String = "",
     val mediaCdnCustomIp: String = "",
     // 媒体 CDN 自动测速选最快（2026-12-05，用户令：手动选 IP 不是好选择，
@@ -59,6 +58,9 @@ data class NetworkSettings(
     val mediaCdnAutoPick: Boolean = false,
     val mediaCdnAutoIp: String = "",
     val mediaCdnAutoIpRegion: String = "",
+    // 诊断日志开关（2026-12-06，用户令）：开时把网络与播放流程记到
+    // cacheDir/han1meviewer-diag.log，默认关（正式版绝不能默认开）。
+    val diagLogEnabled: Boolean = false,
 ) {
     /** 启用自定义镜像站时以镜像站为基准，否则用当前域名；保证以 `/` 结尾。 */
     val baseUrl: String

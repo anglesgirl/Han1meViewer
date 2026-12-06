@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
-import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
@@ -31,7 +30,7 @@ import com.yenaly.han1meviewer.base.BaseApplication
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
-import com.yenaly.han1meviewer.logic.network.ech.KatHttp3ImageFetcher
+import com.yenaly.han1meviewer.logic.network.ech.OkHttpImageFetcher
 import com.yenaly.han1meviewer.logic.prefs.AppSettingsStore
 import com.yenaly.han1meviewer.logic.prefs.isMainProcess
 import com.yenaly.han1meviewer.logic.session.AppSession
@@ -85,13 +84,13 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
             // 下载封面等非 Compose 场景统一走全局 ImageLoader，
             // 在这里挂上 HDns 与超时等网络配置；手动注册的组件排在
             // ServiceLoader 默认组件之前，会优先生效。
-            // 图片优先走 kathttp3（原生 H3，CDN77 已支持），失败回落 OkHttp；
-            // kathttp3 的 DNS 走 KatHttp3MediaClient 的 resolver（媒体 CDN 用 HDns
-            // 的选区节点 IP，其他 host 用用户 DoH 取 ech=），不走手机系统 DNS。
+            // 图片走 OkHttp/H2 直取（2026-12-06，用户令移除全部 H3）：
+            // 之前优先 kathttp3（H3/QUIC），但 H3 在用户网络上握手成功、
+            // 传数据 30 秒读超时，同一节点 H2 却正常；图片与视频一致，
+            // 全走 OkHttp/H2（HDns + CdnHostRewriter），不再试 H3。
             .components {
                 add(
-                    KatHttp3ImageFetcher.Factory(
-                        context,
+                    OkHttpImageFetcher.Factory(
                         OkHttpClient.Builder()
                             .connectTimeout(5, TimeUnit.SECONDS)
                             .dns(HDns())

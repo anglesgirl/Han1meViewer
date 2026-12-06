@@ -1,9 +1,11 @@
 package com.yenaly.han1meviewer.logic.network
 
+import android.os.SystemClock
 import android.util.Log
 import com.yenaly.han1meviewer.constant.HANIME_BACKUP_MEDIA_CDN_HOST
 import com.yenaly.han1meviewer.constant.HANIME_MEDIA_CDN_HOST
 import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -92,6 +94,18 @@ class HDns : Dns {
     }
 
     override fun lookup(hostname: String): List<InetAddress> {
+        val start = SystemClock.elapsedRealtime()
+        return try {
+            val result = lookupInternal(hostname)
+            DiagLog.log("dns", "$hostname -> ${result.size} ips ${SystemClock.elapsedRealtime() - start}ms")
+            result
+        } catch (e: Exception) {
+            DiagLog.log("dns", "$hostname FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms")
+            throw e
+        }
+    }
+
+    private fun lookupInternal(hostname: String): List<InetAddress> {
         if (hostname == GETCHU_HOSTNAME) {
             return getchuIps.map {
                 InetAddress.getByAddress(hostname, InetAddress.getByName(it).address)
@@ -134,6 +148,7 @@ class HDns : Dns {
         if (!dohUrl.isNullOrBlank()) {
             return runCatching { lookupByDoH(dohUrl, hostname) }
                 .getOrElse {
+                    DiagLog.log("dns", "$hostname DoH FAIL ${it.javaClass.simpleName} -> system")
                     Log.w("DOH", "lookup failed for $hostname: ${it.message}")
                     Dns.SYSTEM.lookup(hostname)
                 }

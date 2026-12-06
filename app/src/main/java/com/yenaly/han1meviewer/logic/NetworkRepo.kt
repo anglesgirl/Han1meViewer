@@ -1,11 +1,13 @@
 package com.yenaly.han1meviewer.logic
 
+import android.os.SystemClock
 import android.util.Log
 import com.yenaly.han1meviewer.constant.EMPTY_STRING
 import com.yenaly.han1meviewer.constant.NEW_ANIME_PREVIEW_GENRE
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.prefs.Preferences.isAlreadyLogin
 import com.yenaly.han1meviewer.R
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.exception.CloudFlareBlockedException
 import com.yenaly.han1meviewer.logic.exception.HanimeNotFoundException
 import com.yenaly.han1meviewer.logic.exception.IPBlockedException
@@ -27,6 +29,7 @@ import com.yenaly.han1meviewer.util.analytics.HAnalytics
 import com.yenaly.han1meviewer.util.ext.applicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -588,19 +591,27 @@ object NetworkRepo {
         request: suspend () -> Response<ResponseBody>,
         permittedSuccessCode: IntArray? = null,
         action: (String) -> PageState<T>,
-    ) = flow {
-        val requestResult = request.invoke()
-        val resultBody = requestResult.body()?.string()?.replaceBackupMediaCdnHost()
-        val permitted = permittedSuccessCode?.contains(requestResult.code()) == true
-        if ((permitted || requestResult.isSuccessful)) {
-            emit(action.invoke(resultBody ?: EMPTY_STRING))
-        } else {
-            requestResult.throwRequestException()
-        }
-    }.catch { e ->
-        HAnalytics.logNetworkError(source, e)
-        emit(PageState.Error(handleException(e)))
-    }.flowOn(Dispatchers.IO)
+    ): Flow<PageState<T>> {
+        var startMs = 0L
+        return flow {
+            startMs = SystemClock.elapsedRealtime()
+            DiagLog.log("flow", "[$source] start")
+            val requestResult = request.invoke()
+            val resultBody = requestResult.body()?.string()?.replaceBackupMediaCdnHost()
+            val permitted = permittedSuccessCode?.contains(requestResult.code()) == true
+            if ((permitted || requestResult.isSuccessful)) {
+                DiagLog.log("flow", "[$source] ok http=${requestResult.code()} ${SystemClock.elapsedRealtime() - startMs}ms")
+                emit(action.invoke(resultBody ?: EMPTY_STRING))
+            } else {
+                DiagLog.log("flow", "[$source] http-error=${requestResult.code()} ${SystemClock.elapsedRealtime() - startMs}ms")
+                requestResult.throwRequestException()
+            }
+        }.catch { e ->
+            HAnalytics.logNetworkError(source, e)
+            DiagLog.log("flow", "[$source] FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - startMs}ms")
+            emit(PageState.Error(handleException(e)))
+        }.flowOn(Dispatchers.IO)
+    }
 
     /**
      * 用于有page分页的情况
@@ -609,18 +620,26 @@ object NetworkRepo {
         source: String,
         request: suspend () -> Response<ResponseBody>,
         action: (String) -> PageState<T>,
-    ) = flow {
-        val requestResult = request.invoke()
-        val resultBody = requestResult.body()?.string()?.replaceBackupMediaCdnHost()
-        if (requestResult.isSuccessful && resultBody != null) {
-            emit(action.invoke(resultBody))
-        } else {
-            requestResult.throwRequestException()
-        }
-    }.catch { e ->
-        HAnalytics.logNetworkError(source, e)
-        emit(PageState.Error(handleException(e)))
-    }.flowOn(Dispatchers.IO)
+    ): Flow<PageState<T>> {
+        var startMs = 0L
+        return flow {
+            startMs = SystemClock.elapsedRealtime()
+            DiagLog.log("flow", "[$source] start")
+            val requestResult = request.invoke()
+            val resultBody = requestResult.body()?.string()?.replaceBackupMediaCdnHost()
+            if (requestResult.isSuccessful && resultBody != null) {
+                DiagLog.log("flow", "[$source] ok http=${requestResult.code()} ${SystemClock.elapsedRealtime() - startMs}ms")
+                emit(action.invoke(resultBody))
+            } else {
+                DiagLog.log("flow", "[$source] http-error=${requestResult.code()} ${SystemClock.elapsedRealtime() - startMs}ms")
+                requestResult.throwRequestException()
+            }
+        }.catch { e ->
+            HAnalytics.logNetworkError(source, e)
+            DiagLog.log("flow", "[$source] FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - startMs}ms")
+            emit(PageState.Error(handleException(e)))
+        }.flowOn(Dispatchers.IO)
+    }
 
     /** 账号修改接口：302 跳转即成功；若带回了页面，按解析结果判断有无错误。 */
     private fun accountActionResult(body: String): PageState<Unit> =

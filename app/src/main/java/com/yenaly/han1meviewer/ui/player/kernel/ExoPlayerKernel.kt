@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -30,14 +31,12 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.yenaly.han1meviewer.constant.USER_AGENT
-import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.network.ech.HlsCache
 import com.yenaly.han1meviewer.logic.network.ech.HlsPrefetchDataSource
 import com.yenaly.han1meviewer.logic.network.ech.HlsSegmentPrefetcher
-import com.yenaly.han1meviewer.logic.network.ech.KatHttp3DataSource
-import com.yenaly.han1meviewer.logic.network.ech.KatHttp3MediaClient
 import com.yenaly.han1meviewer.logic.network.ech.ParallelRangeDataSource
 import okhttp3.OkHttpClient
 import java.util.concurrent.CountDownLatch
@@ -135,6 +134,10 @@ class ExoPlayerKernel(
     @Volatile
     private var hlsPrefetcher: HlsSegmentPrefetcher? = null
 
+    /** 本轮进入 BUFFERING 的时间（elapsedRealtime），用于算到 READY 的耗时；0 表示未在缓冲。 */
+    @Volatile
+    private var bufferingStartMs = 0L
+
     /** release 后置位，防止已 post 未构建的播放器泄漏。 */
     @Volatile
     private var released = false
@@ -169,10 +172,15 @@ class ExoPlayerKernel(
             pushBufferedPercent()
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
+                    bufferingStartMs = SystemClock.elapsedRealtime()
                     mainHandler.post { listener?.onBuffering() }
                 }
 
                 Player.STATE_READY -> {
+                    if (bufferingStartMs > 0) {
+                        DiagLog.log("player", "ready after buffering ${SystemClock.elapsedRealtime() - bufferingStartMs}ms")
+                        bufferingStartMs = 0
+                    }
                     Log.i(TAG, "STATE_READY reached")
                     runOnPlayerThread {
                         val pwr = _exoPlayer?.playWhenReady
@@ -221,6 +229,7 @@ class ExoPlayerKernel(
 
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "onPlayerError: $error")
+            DiagLog.log("player", "ERROR code=${error.errorCode} cause=${error.cause?.javaClass?.simpleName}")
             mainHandler.post { listener?.onError(error) }
         }
 
@@ -319,40 +328,32 @@ class ExoPlayerKernel(
         // MediaRequest 的 headers 默认是空的，视频请求之前没带 User-Agent，
         // OkHttp 默认发 "okhttp/4.x"，跟浏览器（Chrome/149 Mobile）不一样；
         // CDN/WAF 可能按 UA 做指纹识别，时而放行时而拦。统一补浏览器 UA，
-        // 让 App 的请求指纹跟浏览器一致（H2、kathttp3、并行下载、HLS 预取全走这份头）。
+        // 让 App 的请求指纹跟浏览器一致（H2、并行下载、HLS 预取全走这份头）。
         val headers = LinkedHashMap<String, String>(request.headers)
         if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
             headers["User-Agent"] = USER_AGENT
         }
-        // 视频走法（2026-11-28 用户定，2026-11-29 Cronet 换 kathttp3；2026-12-05 改回 H2）：
+        // 视频走法（2026-12-06，用户令移除全部 H3）：
         // 图片和视频都是 vdownload.hembed.com，媒体 CDN 本身不支持 ECH；
-        // H3（kathttp3/QUIC）在差网络下不稳、好多片子播不出来，改回 H2（OkHttp/TCP）：
-        // TCP 走 H2（ALPN，CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
+        // H3（kathttp3/quiche，QUIC）在用户网络上握手成功、传数据 30 秒读超时，
+        // 同一节点 H2 却正常——QUIC/UDP 那条路扛不住持续传数据，全部移除，
+        // 视频与图片一律走 OkHttp/H2（TCP）：ALPN 谈 H2（CDN77 支持），
+        // 不支持 H2 时自动降到 HTTP/1.1。
         // 注意不能用裸 DefaultHttpDataSource（HttpURLConnection），它不走 CdnHostRewriter，
         // vdownload.hembed.com 会被移动按 SNI 封掉；H2 这路必须用 OkHttp + CdnHostRewriter + HDns。
-        val httpDataSourceFactory = if (Preferences.useCronet) {
-            try {
-                // 先探一下 kathttp3 客户端能不能建起来，建不起来就直接走 OkHttp/H2。
-                KatHttp3MediaClient.getOrNull(context)
-                    ?: throw IllegalStateException("KatHttp3 unavailable")
-                KatHttp3DataSource.Factory(context)
-            } catch (e: Exception) {
-                Log.w(TAG, "KatHttp3 unavailable, using OkHttp/H2", e)
-                okHttpH2DataSourceFactory()
-            }
-        } else {
-            okHttpH2DataSourceFactory()
-        }.setDefaultRequestProperties(headers)
+        val httpDataSourceFactory = okHttpH2DataSourceFactory()
+            .setDefaultRequestProperties(headers)
         val isHls = url.contains(".m3u8")
+        DiagLog.log("player", "start type=${if (isHls) "hls" else "mp4"} route=okhttp-h2 url=${DiagLog.sanitize(url)}")
         // MP4（progressive）走 4 线程 Range 并行下载（2026-12-05，用户令）：
         // 底层仍是 OkHttp/H2（HDns + CdnHostRewriter），与 H2 视频源同一配置；
-        // 不走 kathttp3（H3/QUIC 在 CDN77 下不稳）。m3u8（HLS）不走这里，
+        // H3 已全部移除（2026-12-06）。m3u8（HLS）不走这里，
         // 分片并行是另一套（见下）。
         // HLS（m3u8）走分片并行预取（2026-12-05，用户令，javchu 站是 m3u8）：
         // 播到第 i 个分片时 3 线程并行下 i+1..i+3 进磁盘缓存（SimpleCache），
         // 播放器随后请求直接读缓存。链路：DefaultDataSource → CacheDataSource
         // （命中读缓存、未命中走上游）→ HlsPrefetchDataSource（只观测请求、
-        // 通知预取器，不改字节）→ OkHttp/H2 或 kathttp3（与原来一致）。
+        // 通知预取器，不改字节）→ OkHttp/H2。
         // 预取失败不影响播放（CacheDataSource 未命中会自己向上游再取）。
         val dataSourceFactory = if (isHls) {
             try {
@@ -410,11 +411,12 @@ class ExoPlayerKernel(
     }
 
     /**
-     * H2/TCP 视频源（2026-12-05，用户令改回 H2）：OkHttp + HDns + CdnHostRewriter。
-     * H3（kathttp3/QUIC）在差网络（CDN77）下不稳、好多片子播不出来，改走 TCP：
-     * OkHttp 默认 ALPN 谈 H2（CDN77 支持），不支持 H2 时自动降到 HTTP/1.1。
+     * H2/TCP 视频源（2026-12-06，用户令移除全部 H3）：OkHttp + HDns + CdnHostRewriter。
+     * H3（kathttp3/quiche，QUIC）在用户网络上握手成功、传数据 30 秒读超时，
+     * 同一节点 H2 却正常，H3 已全部移除；OkHttp 默认 ALPN 谈 H2（CDN77 支持），
+     * 不支持 H2 时自动降到 HTTP/1.1。
      * host 照样改写到 CDN77（CdnHostRewriter），绕移动 SNI 封锁；DNS 走 HDns
-     * （选区节点 IP）。媒体 CDN 不支持 ECH，这里不挂 ECH 传输层。
+     * （阿里云解析选出的最快节点 IP）。媒体 CDN 不支持 ECH，这里不挂 ECH 传输层。
      */
     private fun okHttpH2DataSourceFactory(): androidx.media3.datasource.HttpDataSource.Factory {
         return OkHttpDataSource.Factory(okHttpH2Client())

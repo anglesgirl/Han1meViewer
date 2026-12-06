@@ -2,6 +2,7 @@ package com.yenaly.han1meviewer.logic.network.ech
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -167,6 +168,7 @@ class HlsSegmentPrefetcher(
             inFlight.add(url)
         }
         executor.execute {
+            val t0 = SystemClock.elapsedRealtime()
             try {
                 val dataSpec = DataSpec(Uri.parse(url), 0, C.LENGTH_UNSET.toLong())
                 // Media3 1.11.0 的 CacheWriter 吃的是 CacheDataSource（不是 Cache +
@@ -176,9 +178,11 @@ class HlsSegmentPrefetcher(
                 synchronized(this) {
                     prefetched.add(url)
                 }
+                DiagLog.log("hls", "prefetch done ${DiagLog.sanitize(url)} ${SystemClock.elapsedRealtime() - t0}ms")
                 Log.i(TAG, "prefetch done $url")
             } catch (e: Exception) {
                 // 预取失败不影响播放；播放器请求时 CacheDataSource 会再取一次。
+                DiagLog.log("hls", "prefetch FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - t0}ms ${DiagLog.sanitize(url)}")
                 Log.i(TAG, "prefetch failed $url: ${e.message}")
             } finally {
                 synchronized(this) {

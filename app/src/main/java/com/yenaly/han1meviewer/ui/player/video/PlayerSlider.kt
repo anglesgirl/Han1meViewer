@@ -98,7 +98,9 @@ fun PlayerSlider(
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(value.coerceIn(0f, 1f))
+                        // 填充进度必须跟手指走：拖动时用 sliderState.value（拖动中实时变），
+                        // 不能用外部 value（播放器实时位置，seek 只在放手时执行，拖动时定死）。
+                        .fillMaxWidth(sliderState.value.coerceIn(0f, 1f))
                         .height(4.dp)
                         .clip(RoundedCornerShape(100))
                         .background(

@@ -1,5 +1,6 @@
 package com.yenaly.han1meviewer.logic.network.ech
 
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
@@ -119,12 +120,16 @@ object EchDoh {
      * 缓存以 DNS Answer 的 TTL 为上限，wire 已含 RFC 9460 的 2 字节列表长度前缀，可直接交给 Conscrypt。
      */
     fun echConfigList(host: String): ByteArray? {
+        val start = SystemClock.elapsedRealtime()
         val name = normalizeDnsName(host)
         if (!EchHosts.shouldTryEch(name)) return null
         val sourceName = if (EchHosts.isCoreDomain(name)) LIVE_SOURCE_HOST else name
         val now = System.currentTimeMillis()
         echCache[sourceName]?.let {
-            if (it.expireAt > now) return it.wire
+            if (it.expireAt > now) {
+                DiagLog.log("ech", "config cache-hit $name ${SystemClock.elapsedRealtime() - start}ms")
+                return it.wire
+            }
             echCache.remove(sourceName, it)
         }
 
@@ -132,14 +137,17 @@ object EchDoh {
             fetchConfig(echDohUrl(), sourceName)
         } catch (t: Throwable) {
             Log.w(TAG, "ECH HTTPS-record query failed for host=$name source=$sourceName: ${t.javaClass.simpleName}")
+            DiagLog.log("ech", "config fetch FAIL $name ${t.javaClass.simpleName} ${SystemClock.elapsedRealtime() - start}ms")
             null
         }
         if (hit == null) {
+            DiagLog.log("ech", "config MISS $name ${SystemClock.elapsedRealtime() - start}ms")
             EchTrace.event("no valid ECHConfig in HTTPS record for host=$name source=$sourceName")
             return null
         }
         val (wire, ttlMs) = hit
         if (ttlMs > 0L) echCache[sourceName] = EchEntry(wire, now + ttlMs)
+        DiagLog.log("ech", "config fetched $name ${wire.size}B ttl=${ttlMs}ms ${SystemClock.elapsedRealtime() - start}ms")
         EchTrace.event("ECHConfig loaded for host=$name source=$sourceName (${wire.size}B, ttl=${ttlMs}ms)")
         return wire
     }

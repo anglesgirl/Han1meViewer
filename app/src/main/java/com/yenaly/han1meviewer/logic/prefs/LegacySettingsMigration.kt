@@ -74,8 +74,7 @@ internal object LegacyKeys {
     const val APPEND_CUSTOM_MIRROR_PATH = "append_custom_mirror_path"
     const val USE_BUILT_IN_HOSTS = "use_built_in_hosts"
     const val USE_BACKUP_MEDIA_CDN = "use_backup_media_cdn"
-    // fork 专属旧键：媒体 H3 开关、媒体 CDN 区域与手动 IP。
-    const val USE_CRONET = "use_cronet"
+    // fork 专属旧键：媒体 CDN 区域与手动 IP（use_cronet 已废弃）。
     const val MEDIA_CDN_REGION = "media_cdn_region"
     const val MEDIA_CDN_CUSTOM_IP = "media_cdn_custom_ip"
     const val CUSTOM_HOSTS_DATA = "custom_hosts_data"
@@ -219,8 +218,7 @@ internal fun AppSettings.applyLegacy(r: LegacyReader): AppSettings = copy(
         proxyType = r.int(LegacyKeys.PROXY_TYPE) ?: network.proxyType,
         proxyIp = r.str(LegacyKeys.PROXY_IP) ?: network.proxyIp,
         proxyPort = r.int(LegacyKeys.PROXY_PORT) ?: network.proxyPort,
-        // fork 专属：旧 "use_cronet" / 媒体 CDN 区域 / 手动 IP 迁入 DataStore。
-        useCronet = r.bool(LegacyKeys.USE_CRONET) ?: network.useCronet,
+        // fork 专属：旧媒体 CDN 区域 / 手动 IP 迁入 DataStore（use_cronet 已废弃，不再迁移）。
         mediaCdnRegion = r.str(LegacyKeys.MEDIA_CDN_REGION) ?: network.mediaCdnRegion,
         mediaCdnCustomIp = r.str(LegacyKeys.MEDIA_CDN_CUSTOM_IP) ?: network.mediaCdnCustomIp,
     ),

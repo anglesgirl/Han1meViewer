@@ -79,16 +79,6 @@ object Preferences {
     val showBottomProgress: Boolean
         get() = s.player.showBottomProgress
 
-    /**
-     * 媒体是否使用 kathttp3（原生 H3，2026-11-29 起顶掉 Cronet）。
-     * 2026-12-05 改回默认关闭（H2）：H3（QUIC）在差网络（CDN77）下不稳、
-     * 好多片子播不出来，视频改走 OkHttp/TCP（H2，ALPN；不支持 H2 时降到 HTTP/1.1），
-     * host 照样改写到 CDN77（见 ExoPlayerKernel.okHttpH2DataSourceFactory）。
-     * 旧 SharedPreferences 的 "use_cronet" 由 LegacySettingsMigration 迁入 DataStore。
-     */
-    val useCronet: Boolean
-        get() = s.network.useCronet
-
     val playerSpeed: Float
         get() = s.player.playerSpeed
 
@@ -219,6 +209,11 @@ object Preferences {
     var mediaCdnAutoIpRegion: String
         get() = s.network.mediaCdnAutoIpRegion
         set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIpRegion = value)) }
+
+    /** 诊断日志开关（2026-12-06）：开时把网络与播放流程记到 cacheDir/han1meviewer-diag.log，默认关。 */
+    var diagLogEnabled: Boolean
+        get() = s.network.diagLogEnabled
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(diagLogEnabled = value)) }
 
     /**
      * 当前生效的媒体 CDN 节点 IP 列表。优先级：

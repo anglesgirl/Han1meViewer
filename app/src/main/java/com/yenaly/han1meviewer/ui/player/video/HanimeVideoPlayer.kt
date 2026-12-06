@@ -300,7 +300,10 @@ fun HanimeVideoPlayer(
             .onGloballyPositioned { playerRootCoords = it }
             .playerGestures(
                 enabled = true,
-                dragEnabled = !uiState.isGestureLocked && !speedBoostActive,
+                // 进度条拖动中也关手势层拖动（sliderDragging 由 Slider 的 onValueChange 置位）：
+                // 手势层本身有 isConsumed 让位逻辑（子组件消费后手势让位），这里再加一道保险，
+                // 拖动进度条时横滑/竖滑手势绝不插手。
+                dragEnabled = !uiState.isGestureLocked && !speedBoostActive && !sliderDragging,
                 seekEnabled = uiState.state != PlayerState.ERROR,
                 sensitivity = sensitivity,
                 durationMsProvider = { duration },
@@ -497,7 +500,13 @@ fun HanimeVideoPlayer(
             exit = fadeOut() + slideOutVertically { it },
         ) {
             PlayerBottomBar(
-                currentTime = PlayerUtils.stringForTime(progress.positionMs),
+                // 拖动期间时间显示拖动位置（sliderDragValue * duration），
+                // 平时显示播放器实时位置；seek 仍只在放手时执行（onProgressChangeFinished）。
+                currentTime = if (sliderDragging) {
+                    PlayerUtils.stringForTime((sliderDragValue * duration).toLong())
+                } else {
+                    PlayerUtils.stringForTime(progress.positionMs)
+                },
                 totalTime = PlayerUtils.stringForTime(duration),
                 progress = sliderValue,
                 buffered = progress.bufferedPercent / 100f,

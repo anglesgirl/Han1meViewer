@@ -2,6 +2,7 @@ package com.yenaly.han1meviewer.logic.network.ech
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -34,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * - 只用于 MP4（ProgressiveMediaSource）；m3u8（HLS）不走这里（分片并行是另一套）。
  * - Range 不支持 / 拿不到总长度 / 探测失败时，内部回落单线程 OkHttpDataSource，
- *   播放不受影响（与 KatHttp3DataSource 的回落同策略）。
+ *   播放不受影响（与视频单线程源的回落同策略）。
  * - seek 时 ExoPlayer 会重新 open()：取消旧下载、删旧临时文件、从新位置重切 4 段。
  * - 临时文件只在播放期间存在，close() 即删；大文件不进内存，不会 OOM。
  */
@@ -106,6 +107,24 @@ class ParallelRangeDataSource(
     /** 下载进度变化时 notify；read() 等数据时 wait 在这把锁上。 */
     private val progressLock = Object()
 
+    /**
+     * 探测专用客户端：只取 1 字节，超时必须短（连接 3 秒 / 读取 5 秒）——
+     * 节点不通时几秒就认失败回落单线程，别让用户干等几十秒（2026-12-06
+     * 真机日志：共用 client 15s/30s 超时下探测拖到 49 秒才失败）。
+     * 从共用的 okHttpClient 派生（newBuilder），DNS（HDns）与拦截器
+     * （CdnHostRewriter）原样保留，只改超时；视频下载本身仍用 okHttpClient。
+     */
+    private val probeClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 最近一次探测失败的原因（异常类名 / http=状态码 / no-content-range 等），仅用于诊断日志。 */
+    @Volatile
+    private var lastProbeReason: String? = null
+
     override fun open(dataSpec: DataSpec): Long {
         this.dataSpec = dataSpec
         closed.set(false)
@@ -114,9 +133,12 @@ class ParallelRangeDataSource(
         val url = rewriteHost(dataSpec.uri.toString())
         uri = Uri.parse(url)
         val headers = buildHeaders(dataSpec)
+        val probeStart = SystemClock.elapsedRealtime()
         val total = probeTotalLength(url, dataSpec, headers)
+        val probeMs = SystemClock.elapsedRealtime() - probeStart
         if (total == null) {
             // Range 不支持 / 拿不到总长度：回落单线程，不影响播放。
+            DiagLog.log("mp4", "probe FAIL ${probeMs}ms reason=${lastProbeReason ?: "?"} -> single-thread ${DiagLog.sanitize(url)}")
             Log.i(TAG, "Range not supported, fallback to single-thread OkHttp: $url")
             return openViaFallback(dataSpec)
         }
@@ -127,25 +149,33 @@ class ParallelRangeDataSource(
         }
         val toDownload = end - dataSpec.position
         if (toDownload <= 0) {
+            DiagLog.log("mp4", "probe ok total=$total ${probeMs}ms but toDownload=$toDownload -> single-thread ${DiagLog.sanitize(url)}")
             return openViaFallback(dataSpec)
         }
         // 文件太小就不值得 4 线程（每段 < 256KB），直接单线程。
         if (toDownload < MIN_PARALLEL_BYTES) {
+            DiagLog.log("mp4", "probe ok total=$total ${probeMs}ms small file ${toDownload}B -> single-thread ${DiagLog.sanitize(url)}")
             return openViaFallback(dataSpec)
         }
-        return openViaParallel(dataSpec, url, headers, total, toDownload)
+        val opened = openViaParallel(dataSpec, url, headers, total, toDownload)
+        DiagLog.log("mp4", "parallel open total=$toDownload ranges=${ranges.size} probe=${probeMs}ms ${DiagLog.sanitize(url)}")
+        return opened
     }
 
     /**
      * 探测总长度：发 `Range: bytes=<pos>-<pos>`（只取 1 字节），读
      * `Content-Range: bytes <first>-<last>/<total>` 里的 total。
      * 回 206 且有 total 才算支持 Range；否则回 null（回落单线程）。
+     * 探测只取 1 字节，走探测专用 probeClient（3s/5s 短超时），不走共用的
+     * okHttpClient（15s/30s，节点不通会拖几十秒）。
+     * 失败原因记进 [lastProbeReason]（异常类名 / http 状态码 / 无 Content-Range 等）。
      */
     private fun probeTotalLength(
         url: String,
         dataSpec: DataSpec,
         headers: Map<String, String>,
     ): Long? {
+        lastProbeReason = null
         val requestBuilder = Request.Builder().url(url)
         for ((name, value) in headers) {
             if (!name.equals("Range", ignoreCase = true)) {
@@ -154,17 +184,32 @@ class ParallelRangeDataSource(
         }
         requestBuilder.header("Range", "bytes=${dataSpec.position}-${dataSpec.position}")
         return try {
-            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.code != 206) return null
-                val contentRange = response.header("Content-Range") ?: return null
+            probeClient.newCall(requestBuilder.build()).execute().use { response ->
+                if (response.code != 206) {
+                    lastProbeReason = "http=${response.code}"
+                    return null
+                }
+                val contentRange = response.header("Content-Range")
+                if (contentRange == null) {
+                    lastProbeReason = "no-content-range"
+                    return null
+                }
                 // 形如 "bytes 0-0/12345678"
-                val total = contentRange.substringAfterLast('/').toLongOrNull() ?: return null
-                if (total <= 0) return null
+                val total = contentRange.substringAfterLast('/').toLongOrNull()
+                if (total == null) {
+                    lastProbeReason = "bad-content-range"
+                    return null
+                }
+                if (total <= 0) {
+                    lastProbeReason = "total=$total"
+                    return null
+                }
                 responseCode = response.code
                 responseHeaders = response.headers.toMultimap()
                 total
             }
         } catch (e: Exception) {
+            lastProbeReason = e.javaClass.simpleName
             Log.i(TAG, "probe total length failed: ${e.message}")
             null
         }
@@ -181,6 +226,7 @@ class ParallelRangeDataSource(
         val raf = try {
             RandomAccessFile(file, "rw").apply { setLength(toDownload) }
         } catch (e: Exception) {
+            DiagLog.log("mp4", "temp file create FAIL -> single-thread ${DiagLog.sanitize(url)}")
             Log.i(TAG, "create temp file failed, fallback: ${e.message}")
             return openViaFallback(dataSpec)
         }
@@ -234,6 +280,8 @@ class ParallelRangeDataSource(
             }
         }
         requestBuilder.header("Range", "bytes=$rangeStart-${rangeEnd - 1}")
+        val rangeLength = rangeEnd - rangeStart
+        val t0 = SystemClock.elapsedRealtime()
         try {
             okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
                 if (response.code != 206) {
@@ -254,11 +302,15 @@ class ParallelRangeDataSource(
                     rangeProgress[index].set(written)
                     synchronized(progressLock) { progressLock.notifyAll() }
                 }
+                if (written >= rangeLength) {
+                    DiagLog.log("mp4", "range $index done ${written}B ${SystemClock.elapsedRealtime() - t0}ms")
+                }
             }
         } catch (e: Exception) {
             if (!closed.get() && generation == currentGeneration) {
                 downloadError.compareAndSet(null, e)
                 synchronized(progressLock) { progressLock.notifyAll() }
+                DiagLog.log("mp4", "range $index FAIL ${e.javaClass.simpleName} ${SystemClock.elapsedRealtime() - t0}ms")
                 Log.i(TAG, "range $index download failed: ${e.message}")
             }
         }
@@ -269,7 +321,8 @@ class ParallelRangeDataSource(
      * readPos）起用单线程 OkHttp 续下，之后 read() 全部走 fallback。
      * 返回本次 read() 应给播放器的数据（直接从 fallback 读一笔）。
      */
-    private fun switchToFallbackAndRead(buffer: ByteArray, offset: Int, length: Int): Int {
+    private fun switchToFallbackAndRead(buffer: ByteArray, offset: Int, length: Int, reason: String): Int {
+        DiagLog.log("mp4", "parallel $reason -> single-thread resume at readPos=$readPos")
         val spec = requireDataSpec()
         val fallback = synchronized(progressLock) {
             fallbackDataSource?.let { return it.read(buffer, offset, length) }
@@ -351,6 +404,7 @@ class ParallelRangeDataSource(
         bytesRemaining = length
         opened = true
         transferStarted(dataSpec)
+        DiagLog.log("mp4", "single-thread open status=$responseCode bytesRemaining=$bytesRemaining ${DiagLog.sanitize(uri.toString())}")
         Log.i(TAG, "fallback open single-thread $uri status=$responseCode bytesRemaining=$bytesRemaining")
         return bytesRemaining
     }
@@ -376,14 +430,14 @@ class ParallelRangeDataSource(
                     // 并行下载失败（比如某段 Range 被拒）：不要直接抛错杀播放，
                     // 回落单线程 OkHttp 从当前读位置续下（网页就是单线程，能播）。
                     Log.i(TAG, "parallel download failed, fallback to single-thread: ${error.message}")
-                    return switchToFallbackAndRead(buffer, offset, length)
+                    return switchToFallbackAndRead(buffer, offset, length, "range-error")
                 }
                 if (closed.get()) return C.RESULT_END_OF_INPUT
                 val remaining = deadline - System.nanoTime()
                 if (remaining <= 0) {
                     // 等数据超时：并行可能卡住了，同样回落单线程续下。
                     Log.i(TAG, "parallel read timeout, fallback to single-thread")
-                    return switchToFallbackAndRead(buffer, offset, length)
+                    return switchToFallbackAndRead(buffer, offset, length, "read-timeout-30s")
                 }
                 try {
                     progressLock.wait(TimeUnit.NANOSECONDS.toMillis(remaining))

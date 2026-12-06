@@ -1,5 +1,7 @@
 package com.yenaly.han1meviewer.ui.settings.screen
 
+import android.content.Context
+import android.content.Intent
 import android.os.Parcelable
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
@@ -34,9 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.CdnRegionNode
 import com.yenaly.han1meviewer.logic.network.DohConfig
@@ -44,9 +48,11 @@ import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.AliyunDoh
 import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedResult
 import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedTester
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.ui.component.dialog.ChoiceDialog
 import com.yenaly.han1meviewer.ui.component.dialog.ConfirmDialog
+import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.component.settings.SettingNavigationItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingSwitchItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingsGroupTitle
@@ -296,6 +302,46 @@ fun NetworkSettingsScreen(
                 checked = useBackupMediaCdn,
                 iconRes = R.drawable.baseline_domain_24,
                 onCheckedChange = onUseBackupMediaCdnChange,
+            )
+        }
+
+        item {
+            var diagLog by rememberSaveable { mutableStateOf(Preferences.diagLogEnabled) }
+            SettingSwitchItem(
+                title = stringResource(R.string.diag_log),
+                summary = stringResource(R.string.diag_log_summary),
+                checked = diagLog,
+                iconRes = R.drawable.baseline_domain_24,
+                onCheckedChange = {
+                    diagLog = it
+                    if (it) {
+                        // 先开偏好再写行：DiagLog 每次实时读偏好，顺序反了这行就记不上。
+                        Preferences.diagLogEnabled = true
+                        DiagLog.log("diag", "=== diag log started ===")
+                    } else {
+                        DiagLog.log("diag", "=== diag log stopped ===")
+                        Preferences.diagLogEnabled = false
+                    }
+                },
+            )
+        }
+
+        item {
+            val context = LocalContext.current
+            SettingNavigationItem(
+                title = stringResource(R.string.share_diag_log),
+                summary = stringResource(R.string.share_diag_log_summary),
+                iconRes = R.drawable.baseline_domain_24,
+                onClick = {
+                    if (!DiagLog.hasContent()) {
+                        GlobalToasts.show(
+                            context.getString(R.string.diag_log_empty),
+                            level = GlobalToasts.ToastLevel.WARNING,
+                        )
+                    } else {
+                        shareDiagLogFile(context)
+                    }
+                },
             )
         }
 
@@ -1094,4 +1140,16 @@ fun ProxyDialogPreview() {
             onConfirm = { _, _, _ -> },
         )
     }
+}
+
+/** 用系统分享把诊断日志文件发出去（FileProvider，cacheDir 已在 file_paths.xml 里）。 */
+private fun shareDiagLogFile(context: Context) {
+    val file = DiagLog.logFile()
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileProvider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_diag_log)))
 }
