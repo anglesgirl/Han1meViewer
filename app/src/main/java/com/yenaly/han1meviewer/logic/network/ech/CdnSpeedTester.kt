@@ -23,8 +23,7 @@ data class CdnSpeedResult(
  * 媒体 CDN 节点测速器：把 [CDN_REGION_NODES] 里的全部 IP 列出来并发测速，
  * 按延迟从小到大排好，失败的排最后。调用方用最快的一个当媒体 CDN 节点。
  *
- * 测速就是一次 TCP 连接（复用 NetworkSettingsScreen.testTcpLatency 的写法），
- * 不发应用层数据，只量连通延迟；超时 3000ms。
+ * 测速就是一次 TCP 连接，不发应用层数据，只量连通延迟；超时 3000ms。
  */
 object CdnSpeedTester {
 

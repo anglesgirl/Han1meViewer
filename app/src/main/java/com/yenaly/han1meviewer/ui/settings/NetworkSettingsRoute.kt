@@ -293,10 +293,6 @@ fun NetworkSettingsRouteScreen() {
             Preferences.mediaCdnRegion = region
             Preferences.mediaCdnCustomIp = ""
         },
-        onMediaCdnCustomIpSave = { ip ->
-            Preferences.mediaCdnCustomIp = ip
-            Preferences.mediaCdnRegion = ""
-        },
         onUseBuiltInHostsChange = { value ->
             if (value && Preferences.useDoH) {
                 dialog = NetworkDialog.DohConflict
@@ -562,9 +558,7 @@ private fun buildNetworkSettingsUiState(context: Context): NetworkSettingsUiStat
         },
         useBuiltInHosts = Preferences.useBuiltInHosts,
         useBackupMediaCdn = Preferences.useBackupMediaCdn,
-        mediaCdnRegion = Preferences.mediaCdnRegion,
         mediaCdnRegionSummary = buildMediaCdnSummary(),
-        mediaCdnCustomIp = Preferences.mediaCdnCustomIp,
         useCustomMirrorSite = Preferences.useCustomMirrorSite,
         customMirrorSite = Preferences.customMirrorSite,
         appendCustomMirrorPath = Preferences.appendCustomMirrorPath,
