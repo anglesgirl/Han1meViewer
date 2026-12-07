@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import android.view.Surface
 import com.yenaly.han1meviewer.constant.FirebaseConstants
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.model.ResolutionLinkMap
 import com.yenaly.han1meviewer.ui.player.HanimePlayerController.Companion.RESUME_THRESHOLD_MS
@@ -103,6 +104,14 @@ class HanimePlayerController(
     private var preloadedReady = false
 
     /**
+     * 点播放时预加载还在准备中：等它就绪后直接续用起播，不重建内核。
+     * 否则起播会 reprepareKernel（release 重建），预加载已下好的数据全丢，
+     * 第二次 open 从零开始（2026-12-08 真机日志：预加载起播后 1.3 秒点播放，
+     * 预加载未就绪，重建后又花一次探测 + 重新下载）。
+     */
+    private var playWhenPreloadReady = false
+
+    /**
      * 本次内核以暂停方式准备（[reprepareKernel] 的 `startPaused`），就绪后须回到暂停态。
      * 以暂停方式就绪时内核不会再上报 onPlaying，mpv 更不会补 onPaused，
      * 控制器须在 [onPrepared] 自行收尾；每次 [reprepareKernel] 重新赋值。
@@ -180,6 +189,7 @@ class HanimePlayerController(
         hasRestoredProgress = false
         preloadedUrl = null
         preloadedReady = false
+        playWhenPreloadReady = false
         if (Preferences.disableMobileDataWarning) wifiTipShowed = true
 
         // 页面模型先于加载状态到达时，switchVideoUrls 已记下当前版本的映射，这里以其为准
@@ -271,6 +281,16 @@ class HanimePlayerController(
             requestAudioFocus()
             _uiState.update { it.copy(state = PlayerState.BUFFERING) }
             kernel.start()
+            return
+        }
+        if (preloadedUrl == quality.second) {
+            // 预加载进行中（未就绪）：不等它就绪就重建会丢掉已下好的数据；
+            // 等它就绪后直接续用起播，省掉第二次探测 + 重新下载。
+            playWhenPreloadReady = true
+            requestAudioFocus()
+            _uiState.update { it.copy(state = PlayerState.BUFFERING) }
+            DiagLog.log("player", "startPlayback: preload in-flight, wait for ready")
+            Log.i(TAG, "startPlayback: waiting for preload to become ready")
             return
         }
         preloadedUrl = null
@@ -367,6 +387,7 @@ class HanimePlayerController(
                 _progress.value = PlayerProgress()
                 preloadedUrl = null
                 preloadedReady = false
+                playWhenPreloadReady = false
                 preload()
             }
         }
@@ -382,6 +403,7 @@ class HanimePlayerController(
     private fun reprepareKernel(positionMs: Long, startPaused: Boolean = false) {
         preloadedUrl = null
         preloadedReady = false
+        playWhenPreloadReady = false
         resumePausedAfterPrepare = startPaused
         kernel.release()
         kernel = PlayerKernelFactory.create(appContext)
@@ -407,6 +429,7 @@ class HanimePlayerController(
     fun release() {
         preloadedUrl = null
         preloadedReady = false
+        playWhenPreloadReady = false
         pendingVideoUrls = null
         stopTicker()
         abandonAudioFocus()
@@ -432,6 +455,8 @@ class HanimePlayerController(
 
     /** 暂停。 */
     fun pause() {
+        // 等预加载起播时用户点了暂停：取消待起播，别在就绪后又自动播起来。
+        playWhenPreloadReady = false
         kernel.pause()
         _uiState.update { it.copy(state = PlayerState.PAUSED) }
     }
@@ -517,6 +542,16 @@ class HanimePlayerController(
             resumePausedAfterPrepare = false
             preloadedReady = true
             onPreloadReady()
+            if (playWhenPreloadReady) {
+                // 点播放时预加载还在准备中：直接续用该内核起播，不重建。
+                playWhenPreloadReady = false
+                preloadedUrl = null
+                preloadedReady = false
+                requestAudioFocus()
+                _uiState.update { it.copy(state = PlayerState.BUFFERING) }
+                DiagLog.log("player", "preload ready -> start (waited)")
+                kernel.start()
+            }
             return
         }
         if (resumePausedAfterPrepare) {
@@ -631,6 +666,16 @@ class HanimePlayerController(
     }
 
     override fun onError(error: Throwable?) {
+        if (playWhenPreloadReady) {
+            // 等预加载起播时预加载失败：静默改走正常起播（重新 prepare），别报 ERROR。
+            playWhenPreloadReady = false
+            preloadedUrl = null
+            preloadedReady = false
+            Log.w(TAG, "preload failed while waiting, start normally: $error")
+            _uiState.update { it.copy(state = PlayerState.PREPARING) }
+            reprepareKernel(positionMs = 0L)
+            return
+        }
         if (_uiState.value.state == PlayerState.IDLE) {
             // IDLE 下只可能有预加载在跑，其失败静默放弃，用户点播放时走正常起播。
             // 按状态而非 preloadedUrl 判定以保证幂等：换源时旧内核（mpv 为进程级单例）

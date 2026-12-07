@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -143,7 +144,8 @@ class ParallelRangeDataSource(
         uri = Uri.parse(url)
         val headers = buildHeaders(dataSpec)
         val probeStart = SystemClock.elapsedRealtime()
-        val total = probeTotalLength(url, dataSpec, headers)
+        val cachedTotal = cachedProbeTotal(url)
+        val total = cachedTotal ?: probeTotalLength(url, dataSpec, headers)?.also { putProbeCache(url, it) }
         val probeMs = SystemClock.elapsedRealtime() - probeStart
         if (total == null) {
             // Range 不支持 / 拿不到总长度：回落单线程，不影响播放。
@@ -167,8 +169,28 @@ class ParallelRangeDataSource(
             return openViaFallback(dataSpec)
         }
         val opened = openViaParallel(dataSpec, url, headers, total, toDownload)
-        DiagLog.log("mp4", "parallel open total=$toDownload ranges=${ranges.size} probe=${probeMs}ms ${DiagLog.sanitize(url)}")
+        DiagLog.log("mp4", "parallel open total=$toDownload ranges=${ranges.size} probe=${probeMs}ms${if (cachedTotal != null) " cached" else ""} ${DiagLog.sanitize(url)}")
         return opened
+    }
+
+    /**
+     * 探测结果内存缓存：完整 URL（脱敏前，只放内存不落盘）→ 总长度。
+     * 预加载与起播是两个内核/两个 DataSource 实例，实例级缓存跨不过去，
+     * 只有进程级缓存能让第二次 open 省掉约 1 秒探测。只记探测成功的；
+     * 万一缓存的总长度不对，range 请求失败走现有回落单线程。
+     */
+    private fun cachedProbeTotal(url: String): Long? {
+        val entry = probeCache[url] ?: return null
+        if (SystemClock.elapsedRealtime() - entry.probedAtMs > PROBE_CACHE_TTL_MS) {
+            probeCache.remove(url)
+            return null
+        }
+        return entry.totalBytes
+    }
+
+    private fun putProbeCache(url: String, totalBytes: Long) {
+        if (probeCache.size > PROBE_CACHE_MAX_ENTRIES) probeCache.clear()
+        probeCache[url] = ProbeEntry(totalBytes, SystemClock.elapsedRealtime())
     }
 
     /**
@@ -610,5 +632,13 @@ class ParallelRangeDataSource(
         private const val LENGTH_UNSET = -1L
         /** 小于 1MB 不值得 4 线程，直接单线程。 */
         private const val MIN_PARALLEL_BYTES = 1024L * 1024L
+        /** 探测结果缓存 TTL：5 分钟（CDN 节点 IP 会变，别缓存太久）。 */
+        private const val PROBE_CACHE_TTL_MS = 5 * 60 * 1000L
+        /** 探测缓存上限条数，超了整清（内存缓存，宁可丢了重探）。 */
+        private const val PROBE_CACHE_MAX_ENTRIES = 128
+        /** 探测结果缓存（进程级，见 [cachedProbeTotal]）。 */
+        private val probeCache = ConcurrentHashMap<String, ProbeEntry>()
+
+        private data class ProbeEntry(val totalBytes: Long, val probedAtMs: Long)
     }
 }
