@@ -31,13 +31,12 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.yenaly.han1meviewer.constant.USER_AGENT
-import com.yenaly.han1meviewer.logic.network.HDns
-import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
 import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.network.ech.HlsCache
 import com.yenaly.han1meviewer.logic.network.ech.HlsPrefetchDataSource
 import com.yenaly.han1meviewer.logic.network.ech.HlsSegmentPrefetcher
 import com.yenaly.han1meviewer.logic.network.ech.ParallelRangeDataSource
+import com.yenaly.han1meviewer.logic.network.ech.VideoHttpClient
 import okhttp3.OkHttpClient
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -423,14 +422,14 @@ class ExoPlayerKernel(
         return OkHttpDataSource.Factory(okHttpH2Client())
     }
 
-    /** H2 视频客户端：OkHttp + HDns + CdnHostRewriter（与 ParallelRange 共用）。 */
+    /**
+     * H2 视频客户端：OkHttp + HDns + CdnHostRewriter（与 ParallelRange 共用）。
+     * 单例（VideoHttpClient）：之前每次调用都 new 一个 client，各自带连接池，
+     * 探测暖好的连接换一次 prepare 就丢了，range 首字节每次重建连。
+     * 现在全 App 视频请求共用一个池，探测暖好的 H2 连接 range 直接复用。
+     */
     private fun okHttpH2Client(): OkHttpClient {
-        return OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .dns(HDns())
-            .addInterceptor(CdnHostRewriter())
-            .build()
+        return VideoHttpClient.client
     }
 
     override fun start() {

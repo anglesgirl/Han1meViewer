@@ -37,6 +37,7 @@ import com.yenaly.han1meviewer.logic.session.AppSession
 import com.yenaly.han1meviewer.ui.activity.MainActivity
 import com.yenaly.han1meviewer.util.analytics.HAnalytics
 import com.yenaly.han1meviewer.util.ui.ThemeUtils
+import com.yenaly.han1meviewer.util.ui.WebViewWarmer
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import java.net.ProxySelector
@@ -142,6 +143,9 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
         super.onCreate()
         if (!isMainProcess()) return
         initCrashX()
+        // WebView 预热（2026-12-08，修 Firebase ANR）：后台线程先加载一次
+        // provider，之后 CloudflareActivity/登录页在主线程建 WebView 就快了。
+        WebViewWarmer.warmUp(this)
         ThemeUtils.applyDarkModeFromPreferences(this)
         ProxySelector.setDefault(HProxySelector(settingsStore))
         HProxySelector.rebuildNetwork()

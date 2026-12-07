@@ -126,6 +126,10 @@ class ParallelRangeDataSource(
     @Volatile
     private var lastProbeReason: String? = null
 
+    /** 最近一次探测的协商协议（h2 / http/1.1），仅用于诊断日志：判断首字节慢是没复用上还是节点本身慢。 */
+    @Volatile
+    private var lastProbeProtocol: String? = null
+
     /** 本次 open() 开始的时间（elapsedRealtime），首字节/首读日志的计时起点。 */
     @Volatile
     private var openStartMs: Long = 0
@@ -169,7 +173,7 @@ class ParallelRangeDataSource(
             return openViaFallback(dataSpec)
         }
         val opened = openViaParallel(dataSpec, url, headers, total, toDownload)
-        DiagLog.log("mp4", "parallel open total=$toDownload ranges=${ranges.size} probe=${probeMs}ms${if (cachedTotal != null) " cached" else ""} ${DiagLog.sanitize(url)}")
+        DiagLog.log("mp4", "parallel open total=$toDownload ranges=${ranges.size} probe=${probeMs}ms${if (cachedTotal != null) " cached" else " proto=${lastProbeProtocol ?: "?"}"} ${DiagLog.sanitize(url)}")
         return opened
     }
 
@@ -237,6 +241,9 @@ class ParallelRangeDataSource(
                 }
                 responseCode = response.code
                 responseHeaders = response.headers.toMultimap()
+                // 协商到的协议：h2 才能多路复用、range 复用探测的连接；
+                // http/1.1 时每路 range 都得单独建连，首字节慢就另有原因。
+                lastProbeProtocol = response.protocol.toString()
                 total
             }
         } catch (e: Exception) {
@@ -332,7 +339,7 @@ class ParallelRangeDataSource(
                     }
                     if (!firstDataLogged) {
                         firstDataLogged = true
-                        DiagLog.log("mp4", "range $index first-data ${SystemClock.elapsedRealtime() - openStartMs}ms after open")
+                        DiagLog.log("mp4", "range $index first-data ${SystemClock.elapsedRealtime() - openStartMs}ms after open proto=${response.protocol}")
                     }
                     written += n
                     rangeProgress[index].set(written)

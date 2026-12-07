@@ -551,8 +551,9 @@ private fun MediaCdnRegionDialog(
                                 color = when {
                                     result?.latencyMs == null -> Color.Gray
                                     isFastest -> Color(0xFF4CAF50)
-                                    result.latencyMs < 100 -> Color(0xFF4CAF50)
-                                    result.latencyMs <= 300 -> Color(0xFFFFA000)
+                                    // 首字节耗时（HTTPS 握手 + 响应头），量级比 TCP 连通大得多
+                                    result.latencyMs < 1500 -> Color(0xFF4CAF50)
+                                    result.latencyMs <= 3000 -> Color(0xFFFFA000)
                                     else -> Color(0xFFF44336)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
