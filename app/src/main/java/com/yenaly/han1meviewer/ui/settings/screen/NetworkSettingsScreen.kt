@@ -1142,9 +1142,18 @@ fun ProxyDialogPreview() {
     }
 }
 
-/** 用系统分享把诊断日志文件发出去（FileProvider，cacheDir 已在 file_paths.xml 里）。 */
+/** 用系统分享把诊断日志文件发出去（FileProvider，cacheDir 已在 file_paths.xml 里）。
+ * 只发最新一次 session（DiagLog.latestSessionFile），旧 session 不带出去，
+ * 导出文件不会越攒越大；过滤后为空时按原来的空日志 toast 提示。 */
 private fun shareDiagLogFile(context: Context) {
-    val file = DiagLog.logFile()
+    val file = DiagLog.latestSessionFile()
+    if (file == null || !file.exists() || file.length() == 0L) {
+        GlobalToasts.show(
+            context.getString(R.string.diag_log_empty),
+            level = GlobalToasts.ToastLevel.WARNING,
+        )
+        return
+    }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileProvider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

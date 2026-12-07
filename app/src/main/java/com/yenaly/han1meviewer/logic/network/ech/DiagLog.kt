@@ -26,6 +26,9 @@ object DiagLog {
     private const val TAG = "DiagLog"
     private const val FILE_NAME = "han1meviewer-diag.log"
 
+    /** 只含最新一次 session 的导出文件（cacheDir/han1meviewer-diag-latest.log）。 */
+    private const val LATEST_FILE_NAME = "han1meviewer-diag-latest.log"
+
     /** 超过这个大小就截掉头部旧内容，只留后半（约 2MB 上限）。 */
     private const val MAX_BYTES = 2L * 1024 * 1024
 
@@ -58,6 +61,28 @@ object DiagLog {
         val f = logFile()
         f.exists() && f.length() > 0
     }.getOrDefault(false)
+
+    /**
+     * 导出用的文件：只含最新一次 session（最后一个 "=== diag log started ==="
+     * 之后的行），写到 cacheDir/han1meviewer-diag-latest.log。
+     * 找不到 marker 时回落整文件；文件不存在/为空/读失败时返回 null。
+     * 磁盘上的完整日志文件不动（旧 session 留在文件里，以后想查还能查）。
+     */
+    fun latestSessionFile(): File? {
+        val file = logFile()
+        if (!file.exists() || file.length() == 0L) return null
+        return try {
+            val lines = file.readLines()
+            if (lines.isEmpty()) return null
+            val markerIdx = lines.indexOfLast { it.contains("=== diag log started ===") }
+            if (markerIdx < 0) return file
+            File(applicationContext.cacheDir, LATEST_FILE_NAME).apply {
+                writeText(lines.subList(markerIdx, lines.size).joinToString("\n", postfix = "\n"))
+            }
+        } catch (_: Exception) {
+            file
+        }
+    }
 
     fun clear() {
         runCatching { logFile().delete() }

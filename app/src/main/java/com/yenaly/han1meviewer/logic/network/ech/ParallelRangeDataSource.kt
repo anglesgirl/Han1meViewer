@@ -125,7 +125,16 @@ class ParallelRangeDataSource(
     @Volatile
     private var lastProbeReason: String? = null
 
+    /** 本次 open() 开始的时间（elapsedRealtime），首字节/首读日志的计时起点。 */
+    @Volatile
+    private var openStartMs: Long = 0
+
+    /** read() 是否已返回过数据（只记一次首读时间；seek 重开后重新记）。 */
+    @Volatile
+    private var firstReadLogged = false
+
     override fun open(dataSpec: DataSpec): Long {
+        openStartMs = SystemClock.elapsedRealtime()
         this.dataSpec = dataSpec
         closed.set(false)
         resetPerOpenState()
@@ -291,12 +300,17 @@ class ParallelRangeDataSource(
                 val source = body.source()
                 val buf = ByteArray(64 * 1024)
                 var written = 0L
+                var firstDataLogged = false
                 while (!closed.get() && generation == currentGeneration) {
                     val n = source.read(buf)
                     if (n == -1) break
                     synchronized(raf) {
                         raf.seek(range.first + written)
                         raf.write(buf, 0, n)
+                    }
+                    if (!firstDataLogged) {
+                        firstDataLogged = true
+                        DiagLog.log("mp4", "range $index first-data ${SystemClock.elapsedRealtime() - openStartMs}ms after open")
                     }
                     written += n
                     rangeProgress[index].set(written)
@@ -374,11 +388,20 @@ class ParallelRangeDataSource(
         }
         val n = fallback.read(buffer, offset, length)
         if (n > 0) {
+            logFirstReadOnce()
             readPos += n
             if (bytesRemaining != LENGTH_UNSET) bytesRemaining -= n
             bytesTransferred(n)
         }
         return n
+    }
+
+    /** read() 第一次返回数据时记一行（只记一次；seek 重开后重新记）。 */
+    private fun logFirstReadOnce() {
+        if (!firstReadLogged) {
+            firstReadLogged = true
+            DiagLog.log("mp4", "first-read ${SystemClock.elapsedRealtime() - openStartMs}ms after open")
+        }
     }
 
     private fun openViaFallback(dataSpec: DataSpec): Long {
@@ -414,6 +437,7 @@ class ParallelRangeDataSource(
         fallbackDataSource?.let { fallback ->
             val n = fallback.read(buffer, offset, length)
             if (n > 0) {
+                logFirstReadOnce()
                 if (bytesRemaining != LENGTH_UNSET) bytesRemaining -= n
                 bytesTransferred(n)
             }
@@ -457,6 +481,7 @@ class ParallelRangeDataSource(
             raf.read(buffer, offset, toRead)
         }
         if (n <= 0) return C.RESULT_END_OF_INPUT
+        logFirstReadOnce()
         readPos += n
         bytesRemaining -= n
         bytesTransferred(n)
@@ -535,6 +560,7 @@ class ParallelRangeDataSource(
         ranges = emptyList()
         for (progress in rangeProgress) progress.set(0)
         downloadError.set(null)
+        firstReadLogged = false
         readPos = 0
         totalBytes = 0
         bytesRemaining = LENGTH_UNSET
