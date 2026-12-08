@@ -31,6 +31,7 @@ import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
 import com.yenaly.han1meviewer.logic.network.ech.OkHttpImageFetcher
+import com.yenaly.han1meviewer.logic.network.ech.StartupCdnOptimizer
 import com.yenaly.han1meviewer.logic.prefs.AppSettingsStore
 import com.yenaly.han1meviewer.logic.prefs.isMainProcess
 import com.yenaly.han1meviewer.logic.session.AppSession
@@ -142,6 +143,10 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
         super.onCreate()
         if (!isMainProcess()) return
         initCrashX()
+        // 启动时媒体 CDN 优选（2026-12-08）：后台解析 + 测速选最快 IP，
+        // 每次打开都做一次，不等播不了再去设置里看；含备用 CDN 默认开
+        // 的一次性迁移。失败静默保留上次结果。
+        StartupCdnOptimizer.start()
         ThemeUtils.applyDarkModeFromPreferences(this)
         ProxySelector.setDefault(HProxySelector(settingsStore))
         HProxySelector.rebuildNetwork()
