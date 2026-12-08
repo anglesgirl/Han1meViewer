@@ -32,13 +32,22 @@ class CdnHostRewriter : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val host = request.url.host.lowercase()
-        val alt = ALTERNATE_HOSTS[host] ?: return chain.proceed(request)
+        // fork：这类 host（原域名与备用域名）上 CDN77 做 Referer 白名单校验，
+        // 播放器经 MediaRequest.headers 带上的 Referer 到这里必须剥掉，
+        // 否则带非白名单 Referer 直接 403；不带则按直接访问放行（实测）。
+        // 与 HyWebViewHelper 在 WebView 路的剥 Referer 是同一条规则。
+        val stripped = if (isImageCdnHost(host)) {
+            request.newBuilder().removeHeader("Referer").build()
+        } else {
+            request
+        }
+        val alt = ALTERNATE_HOSTS[host] ?: return chain.proceed(stripped)
 
-        val rewritten = request.newBuilder()
-            .url(request.url.newBuilder().host(alt).build())
+        val rewritten = stripped.newBuilder()
+            .url(stripped.url.newBuilder().host(alt).build())
             .build()
 
-        EchTrace.event("CDN Host 改写（绕按域名封锁）: $host -> $alt${request.url.encodedPath}")
+        EchTrace.event("CDN Host 改写（绕按域名封锁）: $host -> $alt${stripped.url.encodedPath}")
         return chain.proceed(rewritten)
     }
 
