@@ -190,8 +190,14 @@ object Preferences {
     val useBuiltInHosts: Boolean
         get() = s.network.useBuiltInHosts
 
-    val useBackupMediaCdn: Boolean
+    var useBackupMediaCdn: Boolean
         get() = s.network.useBackupMediaCdn
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(useBackupMediaCdn = value)) }
+
+    /** 备用 CDN 默认开的一次性迁移标记（2026-12-08）。 */
+    var backupCdnDefaultMigrated: Boolean
+        get() = s.network.backupCdnDefaultMigrated
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(backupCdnDefaultMigrated = value)) }
 
     var mediaCdnRegion: String
         get() = s.network.mediaCdnRegion

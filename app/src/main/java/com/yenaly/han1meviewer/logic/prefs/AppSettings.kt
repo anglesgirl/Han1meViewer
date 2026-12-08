@@ -35,7 +35,12 @@ data class NetworkSettings(
     val customMirrorSite: String = "",
     val appendCustomMirrorPath: Boolean = true,
     val useBuiltInHosts: Boolean = false,
-    val useBackupMediaCdn: Boolean = false,
+    // 备用媒体 CDN 默认开（2026-12-08，用户令）：回应用里的媒体 host
+    // 改写到 CDN77 备用域名，绕移动按 SNI 封锁；老用户由启动时一次性
+    // 迁移翻开（见 backupCdnDefaultMigrated），此后自己关了不再动。
+    val useBackupMediaCdn: Boolean = true,
+    // 备用 CDN 默认开的一次性迁移标记：已执行过置 true。
+    val backupCdnDefaultMigrated: Boolean = false,
     val customHostsData: String = "",
     // fork 默认 DoH 开（Cloudflare Gateway DoH 是 ECH/DoH 架构地基），
     // 预设 cf-gateway；上游默认是关/alidns。
