@@ -40,6 +40,9 @@ interface KernelListener {
     /** 准备完成，可以开始播放。 */
     fun onPrepared() {}
 
+    /** 视频输出已就绪，可撤下封面。 */
+    fun onVideoFrameReady() {}
+
     /** 播放中缓冲（显示 loading）。 */
     fun onBuffering() {}
 
@@ -125,6 +128,9 @@ interface PlayerKernel {
      * 在 [prepare] 之前调用时，内核会缓存 surface，就绪后再挂载。
      */
     fun setSurface(surface: Surface?)
+
+    /** Surface 尺寸变化（MPV 内核同步 android-surface-size 用；Exo 无操作）。 */
+    fun onSurfaceSizeChanged(width: Int, height: Int) {}
 
     /** 释放内核资源，幂等。 */
     fun release()

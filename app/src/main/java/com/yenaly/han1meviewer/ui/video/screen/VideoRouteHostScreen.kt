@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.app.ShareCompat
@@ -122,6 +125,9 @@ import com.yenaly.han1meviewer.util.getHanimeVideoLink
 import com.yenaly.han1meviewer.util.ui.OrientationManager
 import com.yenaly.han1meviewer.util.ui.OrientationManager.ScreenOrientation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -418,13 +424,14 @@ fun VideoRouteHostScreen(
                 activity.setPictureInPictureParams(buildPipParams(true, pipEligible))
             }.onFailure { Log.w(TAG, "Setting PiP autoEnter params failed", it) }
             if (pipEligible && pipAllowed) {
-                // 系统自动进入 PiP 时直接使用已登记的矩形，滚动缩放后只更新画面位置。
-                snapshotFlow { pipSourceRect }.collect { rect ->
-                    if (rect != null) runCatching {
+                // 手势期间合并系统调用，停止滚动后仍会送达最后一个矩形。
+                snapshotFlow { pipSourceRect }.filterNotNull().conflate().collect { rect ->
+                    runCatching {
                         activity.setPictureInPictureParams(
                             PictureInPictureParams.Builder().setSourceRectHint(rect).build()
                         )
                     }.onFailure { Log.w(TAG, "Updating PiP source rect failed", it) }
+                    delay(80)
                 }
             }
         }
@@ -717,17 +724,20 @@ fun VideoRouteHostScreen(
 
     /** 播放器槽位：surface + 控件整体，可被放置在折叠头部 / 分栏左栏 / 全屏覆盖层。 */
     @Composable
-    fun PlayerSlot(modifier: Modifier, fullscreen: Boolean) {
+    fun PlayerSlot(modifier: Modifier, fullscreen: Boolean, maxRenderSize: IntSize? = null) {
         HanimeVideoPlayer(
             controller = controller,
             playerSurface = { surfaceModifier ->
-                playerSurface(surfaceModifier.onGloballyPositioned {
-                    val bounds = it.boundsInWindow()
-                    pipSourceRect = if (bounds.isEmpty) null else android.graphics.Rect(
-                        bounds.left.roundToInt(), bounds.top.roundToInt(),
-                        bounds.right.roundToInt(), bounds.bottom.roundToInt(),
-                    )
-                })
+                playerSurface(
+                    surfaceModifier.onGloballyPositioned {
+                        val bounds = it.boundsInWindow()
+                        pipSourceRect = if (bounds.isEmpty) null else android.graphics.Rect(
+                            bounds.left.roundToInt(), bounds.top.roundToInt(),
+                            bounds.right.roundToInt(), bounds.bottom.roundToInt(),
+                        )
+                    },
+                    maxRenderSize,
+                )
             },
             isFullscreen = fullscreen,
             keyframeEntity = keyframeEntity,
@@ -806,7 +816,7 @@ fun VideoRouteHostScreen(
                         .fillMaxSize()
                         .background(Color.Black),
                 ) {
-                    playerSurface(Modifier.fillMaxSize())
+                    playerSurface(Modifier.fillMaxSize(), null)
                 }
             }
 
@@ -823,12 +833,12 @@ fun VideoRouteHostScreen(
                             viewModel.setAppBarExpanded(expanded)
                         }
                     },
-                    headerContent = {
+                    headerContent = { maxRenderSize ->
                         if (showFullscreenOverlay) {
                             // 播放器已移至全屏覆盖层（含切换动画期间），占位避免高度塌陷
                             Box(modifier = Modifier.fillMaxSize().background(Color.Black))
                         } else {
-                            PlayerSlot(modifier = Modifier.fillMaxSize(), fullscreen = false)
+                            PlayerSlot(Modifier.fillMaxSize(), fullscreen = false, maxRenderSize = maxRenderSize)
                         }
                     },
                     content = {
@@ -1142,7 +1152,7 @@ private fun WindowedVideoHeader(
     playbackLocksHeader: Boolean,
     initialCollapsed: Boolean,
     onCollapseRatioChange: (Float) -> Unit,
-    headerContent: @Composable () -> Unit,
+    headerContent: @Composable (IntSize) -> Unit,
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(
@@ -1157,16 +1167,27 @@ private fun WindowedVideoHeader(
             if (videoRatio > 0f) maxWidth / videoRatio else maxOf(250.dp, compactHeight),
             maxHeight * 0.6f,
         )
-        val pinPortraitVideo = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT &&
+        val orientation = LocalConfiguration.current.orientation
+        val pinPortraitVideo = orientation == Configuration.ORIENTATION_PORTRAIT &&
                 videoRatio > 0f && videoRatio < 1f
         val collapsedHeight = if (pinPortraitVideo) minOf(compactHeight, expandedHeight) else 0.dp
+
+        // 首次读到视频比例时平滑调整上下限；窗口改变时直接使用新尺寸，拖动仍由头部逐帧测量。
+        val (expandedPx, collapsedPx) = key(constraints, density.density, orientation) {
+            val spec = tween<Dp>(durationMillis = 180)
+            val expanded by animateDpAsState(expandedHeight, spec, label = "expandedPlayerHeight")
+            val collapsed by animateDpAsState(collapsedHeight, spec, label = "collapsedPlayerHeight")
+            with(density) { expanded.roundToPx() to collapsed.roundToPx() }
+        }
         VideoCollapsingHeader(
-            headerHeightPx = with(density) { expandedHeight.roundToPx() },
-            collapsedHeightPx = with(density) { collapsedHeight.roundToPx() },
+            headerHeightPx = expandedPx,
+            collapsedHeightPx = collapsedPx,
             scrollEnabled = pinPortraitVideo || !playbackLocksHeader,
             initialCollapsed = initialCollapsed,
             onCollapseRatioChange = onCollapseRatioChange,
-            headerContent = headerContent,
+            headerContent = {
+                headerContent(IntSize(constraints.maxWidth, with(density) { expandedHeight.roundToPx() }))
+            },
             content = content,
         )
     }
