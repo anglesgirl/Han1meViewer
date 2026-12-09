@@ -1,0 +1,132 @@
+name: Temporary Oracle SFTP benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Benchmark stage
+        type: choice
+        required: true
+        options:
+          - upload
+          - read-files
+        default: upload
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BENCH_USER: ghbench_1a766948
+      BENCH_HOST: 92.5.114.241
+      BENCH_MODE: ${{ github.event.inputs.mode }}
+    steps:
+      - name: Configure temporary SFTP key and pinned host key
+        shell: bash
+        env:
+          BENCH_KEY: ${{ secrets.ORACLE_SFTP_BENCH_KEY_1a766948 }}
+        run: |
+          set -euo pipefail
+          test -n "$BENCH_KEY"
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$BENCH_KEY" > "$HOME/.ssh/oracle-bench"
+          chmod 0600 "$HOME/.ssh/oracle-bench"
+          printf '%s\n' '92.5.114.241 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILd0IkZCOwYuM+nZoad8t5sjthI12CgKGkmmGXqkOrAl' > "$HOME/.ssh/known_hosts"
+          chmod 0600 "$HOME/.ssh/known_hosts"
+
+      - name: Benchmark SFTP transfer and small files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import subprocess
+          import sys
+          import tempfile
+          import time
+
+          host = os.environ['BENCH_HOST']
+          user = os.environ['BENCH_USER']
+          mode = os.environ['BENCH_MODE']
+          key = str(pathlib.Path.home() / '.ssh/oracle-bench')
+          known_hosts = str(pathlib.Path.home() / '.ssh/known_hosts')
+          remote = f'{user}@{host}'
+          base = ['sftp', '-q', '-oBatchMode=yes', '-oIdentitiesOnly=yes',
+                  '-oStrictHostKeyChecking=yes', '-oConnectTimeout=15',
+                  '-oServerAliveInterval=20', '-i', key,
+                  '-oUserKnownHostsFile=' + known_hosts, '-b', '-', remote]
+
+          def sftp(batch, timeout=900):
+              return subprocess.run(base, input=batch, text=True,
+                                    stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, timeout=timeout)
+
+          if mode == 'upload':
+              size = 256 * 1024 * 1024
+              with tempfile.TemporaryDirectory(prefix='oracle-bench-') as td:
+                  source = pathlib.Path(td) / 'payload.bin'
+                  block = os.urandom(1024 * 1024)
+                  with source.open('wb') as f:
+                      for _ in range(size // len(block)):
+                          f.write(block)
+                  started = time.monotonic()
+                  proc = sftp(f'put -f {source} bench-256m.bin\n')
+                  elapsed = time.monotonic() - started
+                  if proc.returncode:
+                      print(proc.stdout, end='')
+                      print(proc.stderr, end='', file=sys.stderr)
+                      raise SystemExit(proc.returncode)
+                  mib_s = size / elapsed / (1024 * 1024)
+                  mb_s = size / elapsed / 1_000_000
+                  print(f'UPLOAD_RESULT bytes={size} seconds={elapsed:.3f} MiB_per_s={mib_s:.2f} MB_per_s={mb_s:.2f} sftp_put_fsync=true')
+          elif mode == 'read-files':
+              size = 256 * 1024 * 1024
+              with tempfile.TemporaryDirectory(prefix='oracle-bench-') as td:
+                  dest = pathlib.Path(td) / 'download.bin'
+                  started = time.monotonic()
+                  proc = sftp(f'get bench-256m.bin {dest}\n')
+                  read_elapsed = time.monotonic() - started
+                  if proc.returncode:
+                      print(proc.stdout, end='')
+                      print(proc.stderr, end='', file=sys.stderr)
+                      raise SystemExit(proc.returncode)
+                  actual = dest.stat().st_size
+                  if actual != size:
+                      raise SystemExit(f'Unexpected download size: {actual} bytes')
+                  print(f'DOWNLOAD_RESULT bytes={actual} seconds={read_elapsed:.3f} MiB_per_s={size / read_elapsed / (1024 * 1024):.2f} MB_per_s={size / read_elapsed / 1_000_000:.2f}')
+
+                  local_files = pathlib.Path(td) / 'small-files'
+                  local_files.mkdir()
+                  block = os.urandom(4096)
+                  put_lines = []
+                  remote_names = []
+                  for i in range(1000):
+                      name = f'small-{i:04d}.bin'
+                      (local_files / name).write_bytes(block)
+                      put_lines.append(f'put {local_files / name} {name}')
+                      remote_names.append(name)
+                  started = time.monotonic()
+                  proc = sftp('\n'.join(put_lines) + '\n', timeout=900)
+                  files_elapsed = time.monotonic() - started
+                  if proc.returncode:
+                      print(proc.stdout, end='')
+                      print(proc.stderr, end='', file=sys.stderr)
+                      raise SystemExit(proc.returncode)
+                  print(f'SMALL_FILES_RESULT count=1000 bytes_each=4096 seconds={files_elapsed:.3f} files_per_s={1000 / files_elapsed:.2f} ms_per_file={files_elapsed * 1000 / 1000:.2f}')
+
+                  cleanup = ''.join(f'-rm {name}\n' for name in remote_names)
+                  cleanup += '-rm bench-256m.bin\n'
+                  proc = sftp(cleanup, timeout=300)
+                  if proc.returncode:
+                      print('Remote SFTP cleanup reported errors:', file=sys.stderr)
+                      print(proc.stdout, end='')
+                      print(proc.stderr, end='', file=sys.stderr)
+                      raise SystemExit(proc.returncode)
+                  print('REMOTE_TEST_FILES_CLEANED=true')
+          else:
+              raise SystemExit(f'Unsupported mode: {mode}')
+          PY
