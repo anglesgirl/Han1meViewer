@@ -45,20 +45,20 @@ object ServiceCreator {
 
     private val dns = HDns()
 
-    inline fun <reified T> create(baseUrl: String): T = Retrofit.Builder()
+    inline fun <reified T: Any> create(baseUrl: String): T = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(hClient)
         .build()
         .create(T::class.java)
 
-    inline fun <reified T> createGitHubApi(): T = Retrofit.Builder()
+    inline fun <reified T: Any> createGitHubApi(): T = Retrofit.Builder()
         .baseUrl(HA1_GITHUB_API_URL)
         .client(githubClient)
         .addConverterFactory(HJson.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(T::class.java)
 
-    inline fun <reified T> createGetchu(baseUrl: String): T = Retrofit.Builder()
+    inline fun <reified T: Any> createGetchu(baseUrl: String): T = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(getchuClient)
         .build()
@@ -119,6 +119,7 @@ object ServiceCreator {
             .addInterceptor(UserAgentInterceptor)
             .addInterceptor(UrlLoggingInterceptor())
             .addInterceptor(CloudflareInterceptor(applicationContext))
+            .addInterceptor(SiteRotationMonitor)
             .cache(cache)
             .cookieJar(HCookieJar())
             .proxySelector(HProxySelector())
