@@ -9,6 +9,30 @@ private const val TAG = "CookieString"
 @JvmInline
 value class CookieString(val cookie: String)
 
+/** Cloudflare 自己下发的 cookie；站点会话 cookie 不在此列。 */
+private val CLOUDFLARE_COOKIE_NAMES = setOf(
+    "cf_clearance",
+    "__cf_bm",
+    "__cflb",
+    "__cfruid",
+    "_cfuvid",
+)
+
+/**
+ * 只保留 Cloudflare cookie。
+ *
+ * 验证页从 CookieManager 读到的是整站 cookie 串，登录状态下会混入站点会话；
+ * 若原样保存并在登出后保留，旧账号会话会被当作 CF cookie 继续发送。
+ */
+fun CookieString.onlyCloudflareCookies(): CookieString = CookieString(
+    cookie.split(';')
+        .map { it.trim() }
+        .filter { fragment ->
+            fragment.substringBefore('=').cleanCookiePart() in CLOUDFLARE_COOKIE_NAMES
+        }
+        .joinToString("; ")
+)
+
 /**
  * 主要用於 [HCookieJar][com.yenaly.han1meviewer.logic.network.HCookieJar]，最好不要用到其他地方。
  */

@@ -20,6 +20,8 @@ import com.yenaly.han1meviewer.logic.prefs.AppDataStore
 import com.yenaly.han1meviewer.ui.account.screen.login.CloudflareScreen
 import com.yenaly.han1meviewer.ui.theme.HanimeTheme
 import com.yenaly.han1meviewer.util.analytics.HAnalytics
+import com.yenaly.han1meviewer.util.net.CookieString
+import com.yenaly.han1meviewer.util.net.onlyCloudflareCookies
 
 @AndroidEntryPoint
 class CloudflareActivity : BaseActivity() {
@@ -125,8 +127,11 @@ class CloudflareActivity : BaseActivity() {
                                     !html.contains("#challenge-success-text") &&
                                     !html.contains("#challenge-error-text")
                                 ) {
-                                    val cookies = cookieMgr.getCookie(url) ?: ""
+                                    val cookies = CookieString(cookieMgr.getCookie(url) ?: "")
+                                        .onlyCloudflareCookies().cookie
                                     if (cookies.contains("cf_clearance")) {
+                                        // CookieManager 返回整站 cookie 串，只保存 CF 自有部分，
+                                        // 防止站点登录会话混入并在登出后残留。
                                         AppDataStore.session.set { it.copy(cloudFlareCookie = cookies) }
                                         cookieMgr.flush()
                                         onFinished?.invoke()

@@ -31,5 +31,8 @@ suspend fun logoutAndPersist() {
 
 private fun clearWebCookies() {
     HCookieJar.cookieMap.clear()
-    CookieManager.getInstance().removeAllCookies(null)
+    CookieManager.getInstance().apply {
+        removeAllCookies(null)
+        flush()
+    }
 }

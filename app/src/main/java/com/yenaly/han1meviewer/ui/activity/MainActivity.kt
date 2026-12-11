@@ -315,6 +315,7 @@ class MainActivity : BaseFragmentActivity(), PermissionRequester {
 
     fun logoutWithRefresh() {
         logout()
+        viewModel.clearAccountInfo()
         viewModel.getHomePage()
     }
 

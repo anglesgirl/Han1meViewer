@@ -12,12 +12,14 @@ import com.yenaly.han1meviewer.logic.exception.LoginStateExpiredException
 import com.yenaly.han1meviewer.logic.model.Announcement
 import com.yenaly.han1meviewer.logic.prefs.AppDataStore
 import com.yenaly.han1meviewer.logic.prefs.AppSettings
+import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.session.AppSession
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.home.model.HomeData
 import com.yenaly.han1meviewer.ui.viewmodel.UiEffect
 import com.yenaly.han1meviewer.ui.viewmodel.emitRefreshResult
+import com.yenaly.han1meviewer.ui.viewmodel.observeLoginState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,11 +63,28 @@ class HomePageViewModel @Inject constructor(private val appSession: AppSession) 
     private var homePageJob: Job? = null
 
     init {
+        observeLoginState(
+            onLogin = {},
+            onLogout = { clearAccountInfo() },
+        )
         viewModelScope.launch {
             // 初始化默认已下载分组，防止[FOREIGN KEY constraint failed]
             DatabaseRepo.HanimeDownload.insertDefaultGroup()
         }
     }
+
+    /** 登出后立即剥掉首页缓存里的账号字段，视频列表本身保留。 */
+    fun clearAccountInfo() {
+        _homePageFlow.value = when (val current = _homePageFlow.value) {
+            is PageState.Success -> current.copy(info = current.info.withoutAccountInfo())
+            is PageState.Error -> current.copy(cachedInfo = current.cachedInfo?.withoutAccountInfo())
+            else -> current
+        }
+    }
+
+    private fun HomeData.withoutAccountInfo(): HomeData = copy(
+        page = page.copy(avatarUrl = null, username = null, userId = ""),
+    )
 
     fun getHomePage(isRefresh: Boolean = false){
         homePageJob?.cancel()
@@ -106,12 +125,22 @@ class HomePageViewModel @Inject constructor(private val appSession: AppSession) 
                     }
                     is PageState.Success -> {
                         val currentAnnouncements = announcementsDeferred.await()
-                        appSession.updateCsrfToken(networkState.info.csrfToken)
-                        networkState.info.userId.takeIf { it.isNotEmpty() }?.let { userId ->
-                            AppDataStore.session.set { it.copy(userId = userId) }
+                        // 登出后晚到的旧响应、或残留 cookie 拿回的登录态首页，
+                        // 都不能把旧账号字段重新发布或写回 SessionStore。
+                        val loggedIn = Preferences.isAlreadyLogin
+                        val page = if (loggedIn) {
+                            networkState.info
+                        } else {
+                            HomeData(page = networkState.info).withoutAccountInfo().page
+                        }
+                        if (loggedIn) {
+                            appSession.updateCsrfToken(networkState.info.csrfToken)
+                            networkState.info.userId.takeIf { it.isNotEmpty() }?.let { userId ->
+                                AppDataStore.session.set { it.copy(userId = userId) }
+                            }
                         }
                         val homeData =
-                            HomeData(page = networkState.info, announcements = currentAnnouncements)
+                            HomeData(page = page, announcements = currentAnnouncements)
                         _homePageFlow.value = PageState.Success(info = homeData, isRefreshing = false)
                         if (userRefresh) _effects.emitRefreshResult(true)
                     }

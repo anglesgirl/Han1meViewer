@@ -13,6 +13,8 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import com.yenaly.han1meviewer.logic.prefs.AppDataStore.init
+import com.yenaly.han1meviewer.util.net.CookieString
+import com.yenaly.han1meviewer.util.net.onlyCloudflareCookies
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -267,8 +269,16 @@ class SessionStore(dataStore: DataStore<SessionState>, scope: CoroutineScope) :
     suspend fun logoutAndPersist() = update { it.loggedOut() }
 }
 
-/** 登出：清空登录字段，保留 Cloudflare cookie。 */
-private fun SessionState.loggedOut() = copy(isLoggedIn = false, loginCookie = "", userId = "")
+/**
+ * 登出：清空登录字段，只保留净化后的 Cloudflare cookie。
+ * 旧版本保存的 CF cookie 串可能混有站点会话，登出时一并剔除。
+ */
+private fun SessionState.loggedOut() = copy(
+    isLoggedIn = false,
+    loginCookie = "",
+    userId = "",
+    cloudFlareCookie = CookieString(cloudFlareCookie).onlyCloudflareCookies().cookie,
+)
 
 /** 以临时文件为后端的 DataStore，仅供非主进程占位使用。 */
 private fun <T : Any> inMemoryDataStore(context: Context, serializer: KSerializer<T>, default: T): DataStore<T> =

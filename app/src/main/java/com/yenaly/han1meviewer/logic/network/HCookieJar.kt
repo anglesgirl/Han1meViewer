@@ -2,6 +2,7 @@ package com.yenaly.han1meviewer.logic.network
 
 import android.util.Log
 import com.yenaly.han1meviewer.logic.prefs.Preferences
+import com.yenaly.han1meviewer.util.net.onlyCloudflareCookies
 import com.yenaly.han1meviewer.util.net.toLogString
 import com.yenaly.han1meviewer.util.net.toLoginCookieList
 import okhttp3.Cookie
@@ -38,7 +39,9 @@ class HCookieJar : CookieJar {
             .filter { it.matches(url) }
             .sortedByDescending { it.path.length }
             .forEach { merged.putIfAbsent(it.name, it to "server") }
-        Preferences.cloudFlareCookie.toLoginCookieList(url.host).forEach {
+        // 旧版本保存的 CF cookie 串可能混有站点会话，发送前再过滤一次，
+        // 避免登出后旧账号会话借 CF cookie 继续生效。
+        Preferences.cloudFlareCookie.onlyCloudflareCookies().toLoginCookieList(url.host).forEach {
             merged.putIfAbsent(it.name, it to "cf")
         }
         Preferences.loginCookie.toLoginCookieList(url.host).forEach {
