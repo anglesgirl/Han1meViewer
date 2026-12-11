@@ -186,7 +186,11 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
     private fun checkLoginSuccess(url: String) {
         // 与桥回调 onLoginSuccess 两条路谁先到谁生效，避免重复 login/finish
         if (isDestroyed || isFinishing) return
+        // 注册页/忘记密码页同样不是登录成功：打开时 CookieManager 里已有匿名
+        // session cookie，只排除 /login 会把它们误判成登录成功并关页面。
         if (url.contains("/login", ignoreCase = true)) return
+        if (url.contains("/register", ignoreCase = true)) return
+        if (url.contains("/password", ignoreCase = true)) return
         val cookie = runCatching {
             val base = HANIME_URL.firstOrNull { url.startsWith(it) } ?: return
             CookieManager.getInstance().getCookie(base)
