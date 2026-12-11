@@ -298,8 +298,8 @@ class EchRetryInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val host = request.url.host
-        return try {
-            chain.proceed(request)
+        try {
+            return chain.proceed(request)
         } catch (t: Throwable) {
             if (!isEchRejected(t)) throw t
 
