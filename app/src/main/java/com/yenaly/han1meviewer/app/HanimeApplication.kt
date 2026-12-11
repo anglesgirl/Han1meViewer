@@ -32,6 +32,7 @@ import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
 import com.yenaly.han1meviewer.logic.network.ech.OkHttpImageFetcher
 import com.yenaly.han1meviewer.logic.network.ech.StartupCdnOptimizer
+import com.yenaly.han1meviewer.logic.network.interceptor.UserAgentInterceptor
 import com.yenaly.han1meviewer.logic.prefs.AppSettingsStore
 import com.yenaly.han1meviewer.logic.prefs.isMainProcess
 import com.yenaly.han1meviewer.logic.session.AppSession
@@ -89,6 +90,8 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
             // 之前优先 kathttp3（H3/QUIC），但 H3 在用户网络上握手成功、
             // 传数据 30 秒读超时，同一节点 H2 却正常；图片与视频一致，
             // 全走 OkHttp/H2（HDns + CdnHostRewriter），不再试 H3。
+            // 在这里挂上 HDns、超时与应用统一的 UA（代理沿用全局默认的 ProxySelector）；
+            // 手动注册的组件排在 ServiceLoader 默认组件之前，会优先生效。
             .components {
                 add(
                     OkHttpImageFetcher.Factory(
@@ -98,6 +101,7 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
                             // 封面/头像全在 vdownload.hembed.com（移动按 SNI 封），与登录页
                             // 图片同一根因：改写到 CDN77 备用域名再握手（与 HyWebViewHelper 同理）。
                             .addInterceptor(CdnHostRewriter())
+                            .addInterceptor(UserAgentInterceptor)
                             .build()
                     )
                 )
