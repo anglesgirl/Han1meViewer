@@ -53,6 +53,16 @@ class LocalLoginProxy(private val targetHost: String) {
     var authPostSeen: Boolean = false
         private set
 
+    /**
+     * 认证成功重定向回调（代理侧捕获）：POST /login 或 /register 的响应是
+     * 3xx 且 Location 离开认证页时触发，参数为该响应 Set-Cookie 的
+     * name=value 对。仅作判定触发信号 + cookie 落盘的比对标记，最终保存的
+     * cookie 仍以 CookieManager 读到的为准（避免代理拼 cookie 出错）。
+     * 在代理连接线程调用，接收方需自行切回主线程。
+     */
+    @Volatile
+    var onAuthSuccessRedirect: ((List<String>) -> Unit)? = null
+
     /** 镜像 host（含 www 变体），长名在前保证改写顺序正确。 */
     private val mirrorHosts: List<String> =
         HANIME_HOSTNAME.flatMap { listOf("www.$it", it) }.sortedByDescending { it.length }
@@ -232,8 +242,31 @@ class LocalLoginProxy(private val targetHost: String) {
             return false
         }
 
+        var authRedirectCookiePairs: List<String>? = null
         resp.use {
             val code = it.code
+            // 代理侧捕获：认证 POST 成功重定向（3xx 且 Location 离开认证页）
+            if (request.method == "POST" &&
+                (pathOnly == "/login" || pathOnly == "/register") &&
+                code in 300..399
+            ) {
+                val location = it.header("Location").orEmpty()
+                val locationPath = runCatching { java.net.URI(location).path }
+                    .getOrNull()?.ifEmpty { "/" } ?: location
+                val leavesAuthPage = !locationPath.contains("/login", true) &&
+                    !locationPath.contains("/register", true) &&
+                    !locationPath.contains("/password", true)
+                if (location.isNotEmpty() && leavesAuthPage) {
+                    authRedirectCookiePairs = it.headers.values("Set-Cookie")
+                        .map { raw -> raw.substringBefore(';').trim() }
+                        .filter { pair -> pair.contains('=') }
+                    Log.i(
+                        TAG,
+                        "auth redirect captured: POST $pathOnly -> $code $locationPath " +
+                            "setCookies=${authRedirectCookiePairs?.size ?: 0}",
+                    )
+                }
+            }
             val contentType = it.header("Content-Type") ?: ""
             var bodyBytes = if (request.method == "HEAD") {
                 ByteArray(0)
@@ -269,6 +302,10 @@ class LocalLoginProxy(private val targetHost: String) {
             output.write(head.toString().toByteArray(Charsets.US_ASCII))
             if (bodyBytes.isNotEmpty()) output.write(bodyBytes)
             Log.i(TAG, "${request.method} $pathOnly -> $code (${bodyBytes.size}b)")
+        }
+        // 响应已写出后再回调，浏览器随即处理 Set-Cookie，Activity 侧轮询等落盘
+        authRedirectCookiePairs?.let { pairs ->
+            runCatching { onAuthSuccessRedirect?.invoke(pairs) }
         }
         return request.keepAlive
     }

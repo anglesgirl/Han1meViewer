@@ -36,6 +36,8 @@ import com.yenaly.han1meviewer.util.analytics.HAnalytics
 import com.yenaly.han1meviewer.util.net.CookieString
 import com.yenaly.han1meviewer.util.net.toLogString
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "LoginActivity"
@@ -94,6 +96,12 @@ class LoginActivity : BaseActivity() {
     /** 登录页本地转发代理（co3 main 架构）：生命周期跟本 Activity。 */
     private var loginProxy: LocalLoginProxy? = null
 
+    /** 成功判定只生效一次，防轮询/多触发源重复 login+finish。 */
+    private var loginSuccessHandled = false
+
+    /** 成功判定轮询任务（新触发会取消旧的重新轮询）。 */
+    private var loginCheckJob: Job? = null
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView {
         return WebView(this).apply {
@@ -119,6 +127,11 @@ class LoginActivity : BaseActivity() {
                     // 尽早注入：运行时 JS 请求改写必须在页面脚本运行前装好（幂等）
                     if (url != null && isLocalPage(url)) {
                         injectLocalRewrite(view)
+                        // started 也判定：主页子资源多、经代理加载慢，finished
+                        // 的 load 事件可能迟迟不来（真机：登录成功跳主页没自动
+                        // 识别，点任意内容再导航才识别）。重定向响应在导航请求
+                        // 发出前已被浏览器处理，started 时新 cookie 已落盘。
+                        checkLoginSuccess(url)
                     }
                 }
 
@@ -183,6 +196,12 @@ class LoginActivity : BaseActivity() {
             )
             view.loadUrl("about:blank")
             return
+        }
+        // 代理侧捕获：认证 POST 302 离开认证页即触发判定轮询（不等页面
+        // finished）。回调在代理线程，scheduleLoginSuccessCheck 内切主线程。
+        proxy.onAuthSuccessRedirect = { pairs ->
+            Log.i(TAG, "auth redirect signal from proxy, setCookies=${pairs.size}")
+            scheduleLoginSuccessCheck(expectedPairs = pairs, reason = "proxy-302")
         }
         loginProxy = proxy
         Log.i(TAG, "load ${proxy.baseUrl}/login -> https://$targetHost/login")
@@ -261,26 +280,73 @@ $replacements;
      * + 页面已离开认证页 + 127 域 CookieManager 里有 cookie。
      * 没提交过表单就跳到首页不误判（匿名 cookie 也在）；密码错/验证码被拒时
      * 服务器跳回 /login，站内错误提示正常显示，不判定。
+     *
+     * 真机教训：只挂 onPageFinished 一次性检查会漏——主页子资源多、经代理
+     * 加载慢，finished 迟迟不触发，点任意内容再导航才识别。故 started/
+     * finished 都触发，并进轮询重试；代理侧 302 捕获是另一触发源。
      */
     private fun checkLoginSuccess(url: String) {
-        if (isDestroyed || isFinishing) return
+        if (isDestroyed || isFinishing || loginSuccessHandled) return
         val proxy = loginProxy ?: return
         if (!proxy.authPostSeen) return
         val path = runCatching { android.net.Uri.parse(url).path }.getOrNull().orEmpty()
         if (path.contains("/login", ignoreCase = true)) return
         if (path.contains("/register", ignoreCase = true)) return
         if (path.contains("/password", ignoreCase = true)) return
-        val cookie = runCatching {
-            CookieManager.getInstance().getCookie(proxy.baseUrl)
-        }.getOrNull().orEmpty()
-        if (cookie.isNotEmpty()) {
-            Log.d("login_cookie", "login success suspected: $path cookieLen=${cookie.length}")
-            // 关页面前先把 CookieManager 落盘，避免会话 cookie 丢失
-            runCatching { CookieManager.getInstance().flush() }
-            // login() 已带清 cookieMap 修法：旧账号服务端 cookie 不再压过新会话
-            login(cookie)
-            setResult(RESULT_OK)
-            finish()
+        scheduleLoginSuccessCheck(expectedPairs = emptyList(), reason = "page:$path")
+    }
+
+    /**
+     * 判定轮询：每 300ms 读一次 127 域 cookie，共约 3.6 秒，抓到即
+     * login(cookie)+finish（只生效一次）。
+     *
+     * [expectedPairs] 非空（代理 302 捕获）时，要求 CookieManager 里已出现
+     * 302 下发的任一新 cookie 对才算数——匿名 cookie 本来就在，只看非空会
+     * 在新会话 cookie 落盘前误存匿名 cookie。页面触发（expectedPairs 为空）
+     * 时重定向响应已被浏览器处理，cookie 非空即可。
+     * 最终保存的 cookie 始终以 CookieManager 读到的为准。
+     */
+    private fun scheduleLoginSuccessCheck(expectedPairs: List<String>, reason: String) {
+        // 代理回调在连接线程，统一切主线程再碰 Activity 状态
+        lifecycleScope.launch {
+            if (isDestroyed || isFinishing || loginSuccessHandled) return@launch
+            val proxy = loginProxy ?: return@launch
+            if (!proxy.authPostSeen) return@launch
+            loginCheckJob?.cancel()
+            Log.i(TAG, "login check scheduled: reason=$reason expected=${expectedPairs.size}")
+            loginCheckJob = launch {
+                repeat(12) { attempt ->
+                    if (isDestroyed || isFinishing || loginSuccessHandled) return@launch
+                    val cookie = runCatching {
+                        CookieManager.getInstance().getCookie(proxy.baseUrl + "/")
+                    }.getOrNull().orEmpty()
+                    val cookieReady = cookie.isNotEmpty() &&
+                        (expectedPairs.isEmpty() || expectedPairs.any { cookie.contains(it) })
+                    if (cookieReady) {
+                        loginSuccessHandled = true
+                        Log.i(
+                            TAG,
+                            "login success: reason=$reason attempt=$attempt " +
+                                "cookieLen=${cookie.length}",
+                        )
+                        // 关页面前先把 CookieManager 落盘，避免会话 cookie 丢失
+                        runCatching { CookieManager.getInstance().flush() }
+                        // login() 已带清 cookieMap 修法：旧账号服务端 cookie
+                        // 不再压过新会话
+                        login(cookie)
+                        setResult(RESULT_OK)
+                        finish()
+                        return@launch
+                    }
+                    Log.d(
+                        TAG,
+                        "login check retry: reason=$reason attempt=$attempt " +
+                            "cookieLen=${cookie.length}",
+                    )
+                    delay(300)
+                }
+                Log.w(TAG, "login check gave up after retries: reason=$reason")
+            }
         }
     }
 
@@ -297,6 +363,8 @@ $replacements;
     }
 
     override fun onDestroy() {
+        loginCheckJob?.cancel()
+        loginProxy?.onAuthSuccessRedirect = null
         loginProxy?.stop()
         loginProxy = null
         super.onDestroy()
