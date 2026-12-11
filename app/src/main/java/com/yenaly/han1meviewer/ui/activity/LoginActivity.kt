@@ -26,7 +26,6 @@ import com.yenaly.han1meviewer.constant.USER_AGENT
 import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
-import com.yenaly.han1meviewer.logic.network.ech.EchWebBridge
 import com.yenaly.han1meviewer.logic.network.ech.HyWebViewHelper
 import com.yenaly.han1meviewer.logic.session.login
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginDialog
@@ -42,7 +41,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "LoginActivity"
 
 @AndroidEntryPoint
-class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
+class LoginActivity : BaseActivity() {
     private lateinit var manualCookieLauncher: ActivityResultLauncher<Intent>
     private var isRefreshing by mutableStateOf(true)
     private var showLoginDialog by mutableStateOf(false)
@@ -104,12 +103,11 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
             settings.domStorageEnabled = true
             settings.userAgentString = USER_AGENT
 
-            // co3 架构：WebView 直接加载真实 URL，GET 由 HyWebViewHelper 在进程内
-            // 经 ECH 拦截，POST 由 JS 桥（EchWebBridge）接管代发。Cookie 全在
-            // CookieManager（真实域名），无需改写。
-
-            val bridge = EchWebBridge(this, this@LoginActivity)
-            addJavascriptInterface(bridge, "HyBridge")
+            // WebView 直接加载真实 URL，GET 由 HyWebViewHelper 在进程内经 ECH
+            // 拦截；登录/注册表单由 WebView 原生提交（POST 不拦截，见
+            // HyWebViewHelper.intercept），验证码与提交同出口。Cookie 全在
+            // CookieManager（真实域名），无需改写。登录成功靠 onPageFinished
+            // 的 checkLoginSuccess 判定。
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
@@ -120,19 +118,10 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
                         ?: super.shouldInterceptRequest(view, request)
                 }
 
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                    super.onPageStarted(view, url, favicon)
-                    if (url != null && HyWebViewHelper.isTargetHost(android.net.Uri.parse(url).host)) {
-                        view.evaluateJavascript(bridge.injectLoginHijackScript(), null)
-                    }
-                }
-
                 override fun onPageFinished(view: WebView, url: String) {
                     isRefreshing = false
                     if (HyWebViewHelper.isTargetHost(android.net.Uri.parse(url).host)) {
-                        // 表单可能被页面脚本重建，再注入一次（脚本内幂等）
-                        view.evaluateJavascript(bridge.injectLoginHijackScript(), null)
-                        // 登录成功检测：已离开登录页，且 CookieManager 里有登录态
+                        // 登录成功检测：已离开认证页，且 CookieManager 里有登录态
                         checkLoginSuccess(url)
                     }
                 }
@@ -167,24 +156,11 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
     }
 
     /**
-     * EchWebBridge 登录成功回调（UI 线程，由 webView.post 触发）。
-     * POST 成功后直接拿会话 cookie 收工，无需等 WebView 经 ECH 加载跳转页，
-     * 省掉几秒等待。checkLoginSuccess 保留作兜底。
-     */
-    override fun onLoginSuccess(cookie: String) {
-        Log.d("login_cookie", "bridge onLoginSuccess: cookieLen=${cookie.length}")
-        if (isDestroyed || isFinishing) return
-        login(cookie)
-        setResult(RESULT_OK)
-        finish()
-    }
-
-    /**
-     * 登录成功检测：URL 已离开登录页，且 CookieManager 里有非匿名会话 cookie。
-     * 参考 co3 的 login_page_check：只认真实登录 cookie。
+     * 登录成功检测：URL 已离开认证页，且 CookieManager 里有会话 cookie。
+     * 表单由 WebView 原生提交，成功时服务器 302 到站内页，onPageFinished
+     * 触发本判定；密码错/验证码被拒时跳回 /login，不判定。
      */
     private fun checkLoginSuccess(url: String) {
-        // 与桥回调 onLoginSuccess 两条路谁先到谁生效，避免重复 login/finish
         if (isDestroyed || isFinishing) return
         // 注册页/忘记密码页同样不是登录成功：打开时 CookieManager 里已有匿名
         // session cookie，只排除 /login 会把它们误判成登录成功并关页面。

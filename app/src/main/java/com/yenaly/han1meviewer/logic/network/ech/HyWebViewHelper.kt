@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit
  * 1. WebView 直接加载真实 URL（https://hanime1.me/login），不经过本地代理服务器
  * 2. `shouldInterceptRequest` 拦截请求，在进程内直接调用 ECH 引擎
  *    （Conscrypt+OkHttp），返回 WebResourceResponse
- * 3. POST 交给 JS 桥（EchWebBridge）：shouldInterceptRequest 拿不到 POST body
+ * 3. POST 不拦截（返回 null）：shouldInterceptRequest 拿不到 POST body，
+ *    表单由 WebView 原生提交，验证码与提交同出口
  * 4. Cookie 全部由 WebView 的 CookieManager 管理，域名是真实的，无需改写
  *
  * ECH 策略：仅使用目标 hostname 自身的 ECHConfig；ECH-required host 失败时不做普通 TLS
@@ -111,7 +112,7 @@ object HyWebViewHelper {
 
     /**
      * shouldInterceptRequest 唯一入口。
-     * 只拦截 GET（POST 返回 null 交给 JS 桥）。
+     * 只拦截 GET（POST 返回 null，WebView 原生提交）。
      * HTTPS 请求经 OkHttp+DoH 处理；ECH-required host 失败时 fail-closed，其他 host
      * 仅在 ECH 不可用时使用证书校验仍开启的普通 TLS。网络失败始终返回错误页，不回退系统 DNS。
      */
@@ -120,9 +121,9 @@ object HyWebViewHelper {
         val host = request.url.host ?: return null
         val method = request.method ?: "GET"
 
-        // POST 交给 JS 桥：shouldInterceptRequest 拿不到 POST body
+        // POST 不拦截：shouldInterceptRequest 拿不到 POST body，WebView 原生提交
         if (method == "POST") {
-            Log.d(TAG, "POST passthrough to JS bridge: host=$host")
+            Log.d(TAG, "POST passthrough to WebView: host=$host")
             return null
         }
 
