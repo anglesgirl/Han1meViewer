@@ -199,11 +199,24 @@ class EchWebBridge(
                     Log.i(TAG, "login success -> callback (skip loadUrl): locationHost=$safeLocationHost")
                     callback.onLoginSuccess(finalCookie)
                 } else {
-                    // 失败或无回调：保留诊断 Toast + 加载目标页
-                    // 不打印 body 内容（可能含密码），只打印是否携带 _token
-                    val msg = "POST $code → $safeLocationHost " +
+                    // 失败或无回调：给用户明确提示 + 保留诊断信息（方便反馈截图定位），
+                    // 然后加载目标页（跳回登录页时拿到新验证码）。
+                    // 注意诊断里的 loginCk 只是"有非 XSRF 的 Set-Cookie"（匿名 session
+                    // 刷新也满足）、token 只是请求带了 CSRF _token，都不是登录成功信号；
+                    // 服务器 302 跳回 /login 即明确拒绝（密码错、验证码校验失败等，
+                    // 挂 VPN 时验证码常因出口 IP 不一致被拒）。
+                    val rejected = location != null &&
+                        location!!.contains("/login", ignoreCase = true)
+                    val diag = "POST $code → $safeLocationHost " +
                         "cookie:${finalCookie.length} loginCk:$hasLoginCookie " +
                         "token:${body.contains("_token")}"
+                    Log.i(TAG, "login not ok: code=$code rejected=$rejected")
+                    val msg = if (rejected) {
+                        "登录被服务器拒绝（跳回登录页）。请检查密码与验证码；" +
+                            "如挂 VPN，请关掉 VPN 再试。\n$diag"
+                    } else {
+                        "登录未成功。\n$diag"
+                    }
                     Toast.makeText(webView.context, msg, Toast.LENGTH_LONG).show()
                     // 重新 loadUrl 真实页面 → 子请求由 HyWebViewHelper 走 ECH，CookieManager 会话生效
                     webView.loadUrl(target)

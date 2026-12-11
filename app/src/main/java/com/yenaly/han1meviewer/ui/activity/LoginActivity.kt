@@ -184,6 +184,8 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
      * 参考 co3 的 login_page_check：只认真实登录 cookie。
      */
     private fun checkLoginSuccess(url: String) {
+        // 与桥回调 onLoginSuccess 两条路谁先到谁生效，避免重复 login/finish
+        if (isDestroyed || isFinishing) return
         if (url.contains("/login", ignoreCase = true)) return
         val cookie = runCatching {
             val base = HANIME_URL.firstOrNull { url.startsWith(it) } ?: return
@@ -193,6 +195,8 @@ class LoginActivity : BaseActivity(), EchWebBridge.LoginResultCallback {
         // 这里用"离开登录页 + 有 cookie"做宽松判定，具体以服务端为准。
         if (cookie.isNotEmpty() && HANIME_URL.any { url.startsWith(it) }) {
             Log.d("login_cookie", "login success suspected: $url cookieLen=${cookie.length}")
+            // 关页面前先把 CookieManager 落盘，避免会话 cookie 丢失
+            runCatching { CookieManager.getInstance().flush() }
             // 保守起见：只在明确跳到站内非登录页时认登录，避免误触
             login(cookie)
             setResult(RESULT_OK)
