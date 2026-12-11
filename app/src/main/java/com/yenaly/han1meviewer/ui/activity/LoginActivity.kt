@@ -39,6 +39,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 private const val TAG = "LoginActivity"
 
@@ -102,6 +105,9 @@ class LoginActivity : BaseActivity() {
     /** 成功判定轮询任务（新触发会取消旧的重新轮询）。 */
     private var loginCheckJob: Job? = null
 
+    /** 刷新圈隐藏任务（DOM 就绪轮询 + 超时兜底，新页面取消旧的）。 */
+    private var refreshHideJob: Job? = null
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView {
         return WebView(this).apply {
@@ -124,6 +130,12 @@ class LoginActivity : BaseActivity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
+                    // 刷新圈不等 onPageFinished：子资源挂起（第三方直连被墙、
+                    // 代理子资源慢）会拖住 load 事件，表单已可交互圈还一直转
+                    // （真机反馈）。DOM 就绪即停转，4 秒超时兜底。
+                    if (url != null && !url.startsWith("about:")) {
+                        scheduleRefreshHide(view)
+                    }
                     // 尽早注入：运行时 JS 请求改写必须在页面脚本运行前装好（幂等）
                     if (url != null && isLocalPage(url)) {
                         injectLocalRewrite(view)
@@ -136,6 +148,7 @@ class LoginActivity : BaseActivity() {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
+                    refreshHideJob?.cancel()
                     isRefreshing = false
                     if (isLocalPage(url)) {
                         injectLocalRewrite(view)
@@ -157,6 +170,7 @@ class LoginActivity : BaseActivity() {
                     error: WebResourceError?,
                 ) {
                     if (request?.isForMainFrame == true && !isDestroyed && !isFinishing) {
+                        refreshHideJob?.cancel()
                         // 登录页加载失败，回退到密码登录弹窗
                         HAnalytics.logEvent(
                             FirebaseAnalytics.Event.LOGIN,
@@ -211,11 +225,50 @@ class LoginActivity : BaseActivity() {
     /** 刷新：代理还在就重载本地登录页，不在就重新起代理。 */
     private fun restartProxyAndLoad() {
         val view = webView ?: return
+        isRefreshing = true
         val proxy = loginProxy
         if (proxy != null && proxy.port != 0) {
             view.loadUrl("${proxy.baseUrl}/login")
         } else {
             startProxyAndLoad(view)
+        }
+    }
+
+    /**
+     * 刷新圈隐藏：轮询 document.readyState，DOM 就绪（interactive，
+     * 即 DOMContentLoaded 后表单可交互）即停转；最长约 4 秒超时兜底，
+     * 不等 onPageFinished 的 load 事件——挂起的子资源（第三方直连被墙、
+     * 代理转发慢）会把 load 拖住很久，圈不能陪着转。
+     * 只认 127 本地页的 readyState，避免旧页/about:blank 的 complete 误停。
+     */
+    private fun scheduleRefreshHide(view: WebView) {
+        refreshHideJob?.cancel()
+        refreshHideJob = lifecycleScope.launch {
+            repeat(16) {
+                delay(250)
+                if (isDestroyed || isFinishing) return@launch
+                if (!isRefreshing) return@launch
+                val state = withTimeoutOrNull(500) {
+                    suspendCancellableCoroutine<String?> { cont ->
+                        view.evaluateJavascript(
+                            "(function(){return document.readyState+'|'+location.href;})()",
+                        ) { result -> if (cont.isActive) cont.resume(result) }
+                    }
+                }
+                val proxy = loginProxy
+                val domReady = state != null && proxy != null && proxy.port != 0 &&
+                    state.contains(proxy.baseUrl) &&
+                    (state.contains("interactive|") || state.contains("complete|"))
+                if (domReady) {
+                    Log.i(TAG, "refresh spinner hide: DOM ready")
+                    isRefreshing = false
+                    return@launch
+                }
+            }
+            if (!isDestroyed && !isFinishing && isRefreshing) {
+                Log.i(TAG, "refresh spinner hide: timeout fallback")
+                isRefreshing = false
+            }
         }
     }
 
@@ -363,6 +416,7 @@ $replacements;
     }
 
     override fun onDestroy() {
+        refreshHideJob?.cancel()
         loginCheckJob?.cancel()
         loginProxy?.onAuthSuccessRedirect = null
         loginProxy?.stop()

@@ -88,6 +88,19 @@ object HyWebViewHelper {
             .build()
     }
 
+    /**
+     * 本地转发代理专用幂等请求客户端：整 call 15 秒封顶。子资源上游挂起时
+     * （慢 CDN/长轮询），无总超时会按 connect15+read30 再重试一轮拖近
+     * 90 秒，浏览器 load 事件一直不触发、刷新圈陪转。newBuilder 与原
+     * client 共享连接池/dispatcher，只改超时。
+     */
+    private val echForwardClient: OkHttpClient by lazy {
+        echClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
+    }
+    private val directForwardClient: OkHttpClient by lazy {
+        directClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
+    }
+
     /** 普通 TLS 客户端：走 DoH 解析并保留证书校验，仅用于非 ECH-required host。 */
     private val directClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -296,10 +309,13 @@ object HyWebViewHelper {
         }
         val idempotent = method == "GET" || method == "HEAD"
         val attempts = if (idempotent) 2 else 1
+        // 幂等请求整 call 15 秒封顶（见 echForwardClient）；认证 POST 不封
+        // 总超时，验证码校验慢时不能误杀，仍受 connect/read/write 超时约束。
+        val ech = if (idempotent) echForwardClient else echClient
         var lastError: Exception? = null
         repeat(attempts) { attempt ->
             try {
-                return echClient.newCall(buildRequest()).execute()
+                return ech.newCall(buildRequest()).execute()
             } catch (e: Exception) {
                 lastError = e
                 Log.w(TAG, "forward ECH attempt ${attempt + 1}/$attempts failed: $method host=$host (${e.javaClass.simpleName})")
@@ -313,7 +329,8 @@ object HyWebViewHelper {
             throw lastError ?: IOException("ECH forward failed for $host")
         }
         Log.w(TAG, "forward ECH failed, direct fallback: $method host=$host")
-        return directClient.newCall(buildRequest()).execute()
+        val direct = if (idempotent) directForwardClient else directClient
+        return direct.newCall(buildRequest()).execute()
     }
 
     /** OkHttp Response → WebResourceResponse（流式，不进内存，防 OOM） */

@@ -208,6 +208,24 @@ class LocalLoginProxy(private val targetHost: String) {
             authPostSeen = true
         }
 
+        // Upgrade（WebSocket 等长连接）不转发：本代理按完整响应缓冲转发，
+        // 长连接 body 永不结束会把连接线程和浏览器 load 一起挂住。直接 501
+        // 让浏览器快速失败，登录流程用不到它。
+        if (request.header("Upgrade") != null) {
+            Log.w(TAG, "upgrade refused: ${request.method} $pathOnly")
+            val body = "Upgrade not supported".toByteArray(Charsets.US_ASCII)
+            val head = "HTTP/1.1 501 Not Implemented\r\n" +
+                "Content-Type: text/plain\r\n" +
+                "Content-Length: ${body.size}\r\n" +
+                "Connection: close\r\n\r\n"
+            runCatching {
+                output.write(head.toByteArray(Charsets.US_ASCII))
+                output.write(body)
+                output.flush()
+            }
+            return false
+        }
+
         // 转发头：剥逐跳头与条件请求头（避免 304 无 body 的 keep-alive 麻烦）、
         // Accept-Encoding（让 OkHttp 自行 gzip 并透明解压，HTML 才改写得动）；
         // Origin/Referer 里的 127 地址还原回真实 https host；Cookie 原样透传。
@@ -273,15 +291,21 @@ class LocalLoginProxy(private val targetHost: String) {
             } else {
                 runCatching { it.body?.bytes() }.getOrNull() ?: ByteArray(0)
             }
+            // 204/304 按定义无 body：即使上游异常带了字节也丢弃，
+            // 否则 keep-alive 连接上下一个响应会被这些字节污染。
+            if (code == 204 || code == 304) bodyBytes = ByteArray(0)
             // 静态 HTML 绝对地址改写回本地（co3 同款）；OkHttp 已透明解压 gzip
             if (bodyBytes.isNotEmpty() && contentType.contains("text/html", ignoreCase = true)) {
                 val html = String(bodyBytes, Charsets.UTF_8)
                 bodyBytes = rewriteAbsoluteUrls(html).toByteArray(Charsets.UTF_8)
             }
 
+            val upstreamContentLength = it.header("Content-Length")
             val head = StringBuilder()
+            // reason phrase 只保留可打印 ASCII，避免上游异常字节污染状态行
+            val reason = it.message.filter { c -> c.code in 32..126 }.ifBlank { "OK" }
             head.append("HTTP/1.1 ").append(code).append(' ')
-                .append(it.message.ifBlank { "OK" }).append("\r\n")
+                .append(reason).append("\r\n")
             for ((name, value) in it.headers) {
                 when {
                     name.equals("Set-Cookie", true) ->
@@ -296,7 +320,18 @@ class LocalLoginProxy(private val targetHost: String) {
                     else -> head.append(name).append(": ").append(value).append("\r\n")
                 }
             }
-            head.append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+            // 响应终止必须与状态码匹配，否则浏览器一直等 body、load 不触发：
+            // 204/304 无 body，不写 Content-Length（304 写 0 还会毒化缓存）；
+            // HEAD 无 body 但保留上游 Content-Length 语义；其余写实际字节数
+            // （body 已完整缓冲，长度必然准确）。
+            when {
+                code == 204 || code == 304 -> Unit
+                request.method == "HEAD" ->
+                    head.append("Content-Length: ")
+                        .append(upstreamContentLength ?: "0").append("\r\n")
+                else ->
+                    head.append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+            }
             if (!request.keepAlive) head.append("Connection: close\r\n")
             head.append("\r\n")
             output.write(head.toString().toByteArray(Charsets.US_ASCII))
