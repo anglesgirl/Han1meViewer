@@ -212,8 +212,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.dns.over.https)
     implementation(libs.conscrypt.android)
-    // 登录 B 方案：ProxyController 把登录 WebView 流量指到 127.0.0.1 本地代理
-    implementation(libs.androidx.webkit)
 
     // (图片加载统一使用 coil3，见 compose 依赖)
     // video

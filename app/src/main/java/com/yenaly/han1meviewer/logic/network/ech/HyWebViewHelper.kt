@@ -14,9 +14,8 @@ import java.util.concurrent.TimeUnit
 /**
  * WebView ECH 拦截器（co3 架构：引擎版）。
  *
- * 登录页正常走 B 方案（LoginProxyServer 本地代理 + ProxyController，全部流量
- * 经代理转发）；本拦截器是代理不可用时的回落路径：
- * 1. WebView 直接加载真实 URL（https://hanime1.me/login）
+ * 正确架构（参考 co3 的 CoWebViewHelper）：
+ * 1. WebView 直接加载真实 URL（https://hanime1.me/login），不经过本地代理服务器
  * 2. `shouldInterceptRequest` 拦截请求，在进程内直接调用 ECH 引擎
  *    （Conscrypt+OkHttp），返回 WebResourceResponse
  * 3. POST 不拦截（返回 null）：shouldInterceptRequest 拿不到 POST body，
@@ -66,12 +65,8 @@ object HyWebViewHelper {
         )
     }
 
-    /**
-     * 经 Conscrypt ECH 的客户端：不跟随重定向（手动处理），不管 Cookie（CookieManager 管）。
-     * internal：登录 B 方案的本地代理（LoginProxyServer）复用同一套客户端转发，
-     * 保证 ECH 策略、连接池与拦截路径完全一致，不另造一套。
-     */
-    internal val echClient: OkHttpClient by lazy {
+    /** 经 Conscrypt ECH 的客户端：不跟随重定向（手动处理），不管 Cookie（CookieManager 管） */
+    private val echClient: OkHttpClient by lazy {
         ConscryptEch.install()
         OkHttpClient.Builder()
             .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
@@ -91,7 +86,7 @@ object HyWebViewHelper {
     }
 
     /** 普通 TLS 客户端：走 DoH 解析并保留证书校验，仅用于非 ECH-required host。 */
-    internal val directClient: OkHttpClient by lazy {
+    private val directClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(EchDns())
             .cookieJar(CookieJar.NO_COOKIES)

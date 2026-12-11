@@ -2,12 +2,10 @@ package com.yenaly.han1meviewer.ui.activity
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.http.SslError
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.webkit.CookieManager
-import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -19,9 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
-import androidx.webkit.ProxyConfig
-import androidx.webkit.ProxyController
-import androidx.webkit.WebViewFeature
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.yenaly.han1meviewer.constant.FirebaseConstants
 import com.yenaly.han1meviewer.constant.HANIME_LOGIN_URL
@@ -32,7 +27,6 @@ import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.network.ech.HyWebViewHelper
-import com.yenaly.han1meviewer.logic.network.ech.LoginProxyServer
 import com.yenaly.han1meviewer.logic.session.login
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginDialog
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginScreen
@@ -43,7 +37,6 @@ import com.yenaly.han1meviewer.util.net.CookieString
 import com.yenaly.han1meviewer.util.net.toLogString
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import java.util.concurrent.Executor
 
 private const val TAG = "LoginActivity"
 
@@ -53,23 +46,6 @@ class LoginActivity : BaseActivity() {
     private var isRefreshing by mutableStateOf(true)
     private var showLoginDialog by mutableStateOf(false)
     private var isLoggingIn by mutableStateOf(false)
-
-    /**
-     * 登录 B 方案：本地代理 + ProxyController。
-     * proxyMode=true 表示 override 已生效，WebView 全部流量经 127.0.0.1 代理
-     * 转发（代理走 ECH 连真站），shouldInterceptRequest 不再拦截；
-     * proxyReady=false 期间不 loadUrl，避免首个请求绕过代理直连。
-     * 代理不可用时回落旧路径（HyWebViewHelper 拦截 GET + 表单原生提交），
-     * 并给用户可见提示，不静默失败。
-     */
-    private var proxyServer: LoginProxyServer? = null
-    private var proxyMode = false
-    private var proxyReady = false
-    private var pendingLoad = false
-
-    /** 已调用 setProxyOverride（回调未必回来）；onDestroy 据此决定要不要清。 */
-    @Volatile
-    private var proxyOverrideRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,16 +80,13 @@ class LoginActivity : BaseActivity() {
                 LoginScreen(
                     isRefreshing = isRefreshing,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
-                    onRefresh = { refreshLoginPage() },
+                    onRefresh = { webView?.loadUrl(HANIME_LOGIN_URL) },
                     onShowLoginDialog = { showLoginDialog = true },
                     onOpenManualCookieInput = { openManualCookieInput() },
                     webViewFactory = { createWebView() },
                 )
             }
         }
-        // setContent 之后再启动代理：回落提示 toast 需要 UI 已存在；
-        // WebView 先建好也无妨，pendingLoad 等 override 生效后才加载。
-        setupLoginProxy()
     }
 
     private var webView: WebView? = null
@@ -130,37 +103,19 @@ class LoginActivity : BaseActivity() {
             settings.domStorageEnabled = true
             settings.userAgentString = USER_AGENT
 
-            // 登录 B 方案：WebView 加载真实 URL，全部流量经 ProxyController
-            // 指到 127.0.0.1 本地代理（LoginProxyServer），代理终止 TLS 后走
-            // ECH 连真站；表单由浏览器自己提交，hCaptcha 与提交同一出口，
-            // cookie 全在 CookieManager（真实域名）。登录成功靠 onPageFinished
-            // 的 checkLoginSuccess 判定。代理不可用时回落 HyWebViewHelper
-            // 拦截 GET（见 setupLoginProxy）。
+            // WebView 直接加载真实 URL，GET 由 HyWebViewHelper 在进程内经 ECH
+            // 拦截；登录/注册表单由 WebView 原生提交（POST 不拦截，见
+            // HyWebViewHelper.intercept），验证码与提交同出口。Cookie 全在
+            // CookieManager（真实域名），无需改写。登录成功靠 onPageFinished
+            // 的 checkLoginSuccess 判定。
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
                 ): android.webkit.WebResourceResponse? {
-                    // 代理模式下全部流量走本地代理，不拦截，出口一致；
-                    // 回落模式才用 HyWebViewHelper 拦截 GET。
-                    if (proxyMode) return null
                     return HyWebViewHelper.intercept(request)
                         ?: super.shouldInterceptRequest(view, request)
-                }
-
-                override fun onReceivedSslError(
-                    view: WebView?,
-                    handler: SslErrorHandler?,
-                    error: SslError?,
-                ) {
-                    // 仅登录页、仅代理模式放行：TLS 终止在本机代理，证书错误
-                    // 必然是代理的自签证书。其他 WebView/回落模式一律不放行。
-                    if (proxyMode) {
-                        handler?.proceed()
-                    } else {
-                        handler?.cancel()
-                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
@@ -196,83 +151,8 @@ class LoginActivity : BaseActivity() {
                     }
                 }
             }
-            // 等代理 override 生效（或回落决定）后再加载，避免首个请求绕过代理
-            if (proxyReady) {
-                loadUrl(HANIME_LOGIN_URL)
-            } else {
-                pendingLoad = true
-            }
+            loadUrl(HANIME_LOGIN_URL)
         }
-    }
-
-    private fun refreshLoginPage() {
-        if (proxyReady) {
-            isRefreshing = true
-            webView?.loadUrl(HANIME_LOGIN_URL)
-        } else {
-            pendingLoad = true
-        }
-    }
-
-    private fun maybeLoadLoginPage() {
-        if (pendingLoad && proxyReady) {
-            pendingLoad = false
-            webView?.loadUrl(HANIME_LOGIN_URL)
-        }
-    }
-
-    /**
-     * 启动本地代理并设置 ProxyController override（进程级设置，onDestroy 清除）。
-     * 不支持 PROXY_OVERRIDE 或代理启动失败时：明确提示 + 回落旧拦截路径。
-     */
-    private fun setupLoginProxy() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            Log.w(TAG, "PROXY_OVERRIDE not supported, fallback to intercept mode")
-            fallbackToInterceptMode("当前 WebView 不支持代理，登录改走直连，验证码可能被拒")
-            return
-        }
-        Thread {
-            val server = LoginProxyServer()
-            val port = runCatching { server.start() }.getOrElse { e ->
-                Log.e(TAG, "login proxy start failed: ${e.javaClass.simpleName} ${e.message}")
-                runOnUiThread {
-                    fallbackToInterceptMode("本地代理启动失败，登录改走直连，验证码可能被拒")
-                }
-                return@Thread
-            }
-            if (isDestroyed) {
-                // 页面已退出：别再设 override（进程级设置会毒化其他 WebView）
-                server.stop()
-                return@Thread
-            }
-            proxyServer = server
-            val config = ProxyConfig.Builder()
-                .addProxyRule("127.0.0.1:$port")
-                // 本机地址不进代理，避免页面引用 localhost 时回环
-                .addBypassRule("localhost")
-                .addBypassRule("127.0.0.1")
-                .build()
-            val mainExecutor = Executor { r -> runOnUiThread(r) }
-            proxyOverrideRequested = true
-            ProxyController.getInstance().setProxyOverride(config, mainExecutor) {
-                if (isDestroyed) {
-                    // override 已生效但页面没了，立刻清掉
-                    clearProxyOverride()
-                    return@setProxyOverride
-                }
-                proxyMode = true
-                proxyReady = true
-                Log.i(TAG, "proxy override applied, port=$port")
-                maybeLoadLoginPage()
-            }
-        }.apply { name = "login-proxy-setup"; isDaemon = true }.start()
-    }
-
-    private fun fallbackToInterceptMode(message: String) {
-        proxyMode = false
-        proxyReady = true
-        GlobalToasts.show(message, level = GlobalToasts.ToastLevel.ERROR)
-        maybeLoadLoginPage()
     }
 
     /**
@@ -316,24 +196,8 @@ class LoginActivity : BaseActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun clearProxyOverride() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
-        val mainExecutor = Executor { r -> runOnUiThread(r) }
-        runCatching {
-            ProxyController.getInstance().clearProxyOverride(mainExecutor) {
-                Log.i(TAG, "proxy override cleared")
-            }
-        }
-    }
-
     override fun onDestroy() {
         super.onDestroy()
-        // ProxyController 是进程级设置，离开登录页必须清除，别影响其他 WebView。
-        // 只要调用过 setProxyOverride 就清（回调可能还没回来，override 已生效）。
-        if (proxyOverrideRequested) clearProxyOverride()
-        proxyMode = false
-        proxyServer?.stop()
-        proxyServer = null
         webView?.removeAllViews()
         webView?.destroy()
     }
