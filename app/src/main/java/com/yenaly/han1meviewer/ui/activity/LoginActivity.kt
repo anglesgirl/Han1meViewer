@@ -19,14 +19,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.yenaly.han1meviewer.constant.FirebaseConstants
-import com.yenaly.han1meviewer.constant.HANIME_LOGIN_URL
-import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_URL
+import com.yenaly.han1meviewer.constant.HANIME_BASE_URL
+import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.USER_AGENT
 import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
-import com.yenaly.han1meviewer.logic.network.ech.HyWebViewHelper
+import com.yenaly.han1meviewer.logic.network.ech.LocalLoginProxy
 import com.yenaly.han1meviewer.logic.session.login
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginDialog
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginScreen
@@ -80,7 +80,7 @@ class LoginActivity : BaseActivity() {
                 LoginScreen(
                     isRefreshing = isRefreshing,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
-                    onRefresh = { webView?.loadUrl(HANIME_LOGIN_URL) },
+                    onRefresh = { restartProxyAndLoad() },
                     onShowLoginDialog = { showLoginDialog = true },
                     onOpenManualCookieInput = { openManualCookieInput() },
                     webViewFactory = { createWebView() },
@@ -90,6 +90,9 @@ class LoginActivity : BaseActivity() {
     }
 
     private var webView: WebView? = null
+
+    /** 登录页本地转发代理（co3 main 架构）：生命周期跟本 Activity。 */
+    private var loginProxy: LocalLoginProxy? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView {
@@ -103,25 +106,27 @@ class LoginActivity : BaseActivity() {
             settings.domStorageEnabled = true
             settings.userAgentString = USER_AGENT
 
-            // WebView 直接加载真实 URL，GET 由 HyWebViewHelper 在进程内经 ECH
-            // 拦截；登录/注册表单由 WebView 原生提交（POST 不拦截，见
-            // HyWebViewHelper.intercept），验证码与提交同出口。Cookie 全在
-            // CookieManager（真实域名），无需改写。登录成功靠 onPageFinished
-            // 的 checkLoginSuccess 判定。
+            // co3 main 架构：入口改写，WebView 只访问 http://127.0.0.1:<port>/login，
+            // 本地转发服务还原 Host/SNI/Origin/Referer 后经 ECH 转发到真实镜像。
+            // 不做 shouldInterceptRequest 拦截、不做表单劫持/代发：表单浏览器原生
+            // POST 到本地（body 完整），验证码与提交同出口；第三方（如 hCaptcha）
+            // 直连。静态 HTML 绝对地址由转发服务改写，运行时 fetch/XHR/location
+            // 由 injectLocalRewrite 注入改写。Cookie 落 127 域，成功后取出来存。
 
             webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): android.webkit.WebResourceResponse? {
-                    return HyWebViewHelper.intercept(request)
-                        ?: super.shouldInterceptRequest(view, request)
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    // 尽早注入：运行时 JS 请求改写必须在页面脚本运行前装好（幂等）
+                    if (url != null && isLocalPage(url)) {
+                        injectLocalRewrite(view)
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
                     isRefreshing = false
-                    if (HyWebViewHelper.isTargetHost(android.net.Uri.parse(url).host)) {
-                        // 登录成功检测：已离开认证页，且 CookieManager 里有登录态
+                    if (isLocalPage(url)) {
+                        injectLocalRewrite(view)
+                        // 登录成功检测：提交过认证表单 + 已离开认证页 + 127 域有 cookie
                         checkLoginSuccess(url)
                     }
                 }
@@ -151,33 +156,128 @@ class LoginActivity : BaseActivity() {
                     }
                 }
             }
-            loadUrl(HANIME_LOGIN_URL)
+            startProxyAndLoad(this)
+        }
+    }
+
+    /** 页面是否属于本地转发（127 域）。 */
+    private fun isLocalPage(url: String): Boolean {
+        val proxy = loginProxy ?: return false
+        return proxy.port != 0 && url.startsWith(proxy.baseUrl)
+    }
+
+    /**
+     * 起本地转发代理并加载本地登录页。代理起不来 fail-closed：明确提示、
+     * 加载 about:blank，绝不回退明文直连真实 URL（手动录入 cookies 入口保留）。
+     */
+    private fun startProxyAndLoad(view: WebView) {
+        val targetHost = runCatching { java.net.URI(HANIME_BASE_URL).host }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: "hanime1.me"
+        val proxy = LocalLoginProxy(targetHost)
+        if (!proxy.start()) {
+            Log.e(TAG, "local login proxy unavailable, refusing to load real URL")
+            isRefreshing = false
+            GlobalToasts.show(
+                "本地转发启动失败，请用手动录入 cookies 登录",
+                level = GlobalToasts.ToastLevel.ERROR,
+            )
+            view.loadUrl("about:blank")
+            return
+        }
+        loginProxy = proxy
+        Log.i(TAG, "load ${proxy.baseUrl}/login -> https://$targetHost/login")
+        view.loadUrl("${proxy.baseUrl}/login")
+    }
+
+    /** 刷新：代理还在就重载本地登录页，不在就重新起代理。 */
+    private fun restartProxyAndLoad() {
+        val view = webView ?: return
+        val proxy = loginProxy
+        if (proxy != null && proxy.port != 0) {
+            view.loadUrl("${proxy.baseUrl}/login")
+        } else {
+            startProxyAndLoad(view)
         }
     }
 
     /**
-     * 登录成功检测：URL 已离开认证页，且 CookieManager 里有会话 cookie。
-     * 表单由 WebView 原生提交，成功时服务器 302 到站内页，onPageFinished
-     * 触发本判定；密码错/验证码被拒时跳回 /login，不判定。
+     * 运行时 JS 请求改写（照 co3 injectLocalRewrite）：静态 HTML 里的镜像绝对
+     * 地址已由转发服务改写成本地地址；这里兜底 fetch/XHR/location.assign/replace
+     * 动态生成的请求——它们若仍以镜像 https 地址发出，会被 WebView 原生栈明文
+     * 直连（SNI 暴露）。注入后一律改写回本地转发。幂等，不做表单劫持。
+     */
+    private fun injectLocalRewrite(view: WebView) {
+        val proxy = loginProxy ?: return
+        if (proxy.port == 0) return
+        val replacements = HANIME_HOSTNAME
+            .flatMap { listOf("www.$it", it) }
+            .sortedByDescending { it.length }
+            .joinToString("\n") { host ->
+                "                      .replace('https://$host', base)"
+            }
+        try {
+            view.evaluateJavascript(
+                """
+                (function(){
+                  if (window.__hyLocalRewrite) return;
+                  window.__hyLocalRewrite = 1;
+                  var base = '${proxy.baseUrl}';
+                  function rewrite(u){
+                    if (typeof u !== 'string') return u;
+                    return u
+$replacements;
+                  }
+                  try {
+                    var nf = window.fetch;
+                    if (nf) window.fetch = function(input, init){
+                      return nf(rewrite(input), init);
+                    };
+                  } catch(e){}
+                  try {
+                    var origOpen = window.XMLHttpRequest.prototype.open;
+                    window.XMLHttpRequest.prototype.open = function(m, u, a){
+                      return origOpen.call(this, m, rewrite(u), a !== undefined ? a : true);
+                    };
+                  } catch(e){}
+                  try {
+                    var na = window.location.assign;
+                    if (na) window.location.assign = function(u){
+                      return na.call(window.location, rewrite(u));
+                    };
+                    var nr = window.location.replace;
+                    if (nr) window.location.replace = function(u){
+                      return nr.call(window.location, rewrite(u));
+                    };
+                  } catch(e){}
+                })();
+                """.trimIndent(), null,
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * 登录成功检测（co3 模型适配）：代理见过 POST /login 或 /register（armed）
+     * + 页面已离开认证页 + 127 域 CookieManager 里有 cookie。
+     * 没提交过表单就跳到首页不误判（匿名 cookie 也在）；密码错/验证码被拒时
+     * 服务器跳回 /login，站内错误提示正常显示，不判定。
      */
     private fun checkLoginSuccess(url: String) {
         if (isDestroyed || isFinishing) return
-        // 注册页/忘记密码页同样不是登录成功：打开时 CookieManager 里已有匿名
-        // session cookie，只排除 /login 会把它们误判成登录成功并关页面。
-        if (url.contains("/login", ignoreCase = true)) return
-        if (url.contains("/register", ignoreCase = true)) return
-        if (url.contains("/password", ignoreCase = true)) return
+        val proxy = loginProxy ?: return
+        if (!proxy.authPostSeen) return
+        val path = runCatching { android.net.Uri.parse(url).path }.getOrNull().orEmpty()
+        if (path.contains("/login", ignoreCase = true)) return
+        if (path.contains("/register", ignoreCase = true)) return
+        if (path.contains("/password", ignoreCase = true)) return
         val cookie = runCatching {
-            val base = HANIME_URL.firstOrNull { url.startsWith(it) } ?: return
-            CookieManager.getInstance().getCookie(base)
+            CookieManager.getInstance().getCookie(proxy.baseUrl)
         }.getOrNull().orEmpty()
-        // hanime1 登录成功后会有持久会话 cookie；XSRF-TOKEN 匿名也有，不能单凭它判定。
-        // 这里用"离开登录页 + 有 cookie"做宽松判定，具体以服务端为准。
-        if (cookie.isNotEmpty() && HANIME_URL.any { url.startsWith(it) }) {
-            Log.d("login_cookie", "login success suspected: $url cookieLen=${cookie.length}")
+        if (cookie.isNotEmpty()) {
+            Log.d("login_cookie", "login success suspected: $path cookieLen=${cookie.length}")
             // 关页面前先把 CookieManager 落盘，避免会话 cookie 丢失
             runCatching { CookieManager.getInstance().flush() }
-            // 保守起见：只在明确跳到站内非登录页时认登录，避免误触
+            // login() 已带清 cookieMap 修法：旧账号服务端 cookie 不再压过新会话
             login(cookie)
             setResult(RESULT_OK)
             finish()
@@ -197,6 +297,8 @@ class LoginActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        loginProxy?.stop()
+        loginProxy = null
         super.onDestroy()
         webView?.removeAllViews()
         webView?.destroy()

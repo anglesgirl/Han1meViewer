@@ -1,0 +1,358 @@
+package com.yenaly.han1meviewer.logic.network.ech
+
+import android.util.Log
+import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * 登录页本地转发代理（co3 main 分支 127.0.0.1 架构适配，Kotlin 实现）。
+ *
+ * 模型（照 co3 EchWebViewManager + LocalEchProxy/EchProxyCore）：
+ * - 入口改写：WebView 只访问 http://127.0.0.1:<port>/login，本服务把请求
+ *   还原 Host/SNI/Origin/Referer 后经现有 ECH 引擎转发到真实镜像 host。
+ * - 不做表单劫持、不代发：表单由浏览器原生 POST 到本地（body 完整），
+ *   验证码与提交同出口。
+ * - 静态 HTML 里各镜像 host 的绝对地址由本服务改写回本地地址；运行时
+ *   fetch/XHR/location 由 LoginActivity 注入 JS 改写（injectLocalRewrite）。
+ * - Cookie：WebView 收 127 域 cookie（Set-Cookie 剥 Domain/Secure、
+ *   SameSite→Lax），登录成功后 App 从 127 域取 cookie 存为登录态。
+ * - 服务起不来 fail-closed：LoginActivity 不加载真实 URL，绝不明文直连。
+ *
+ * 生命周期跟 LoginActivity：进页面 start()，onDestroy stop()。
+ */
+class LocalLoginProxy(private val targetHost: String) {
+
+    companion object {
+        private const val TAG = "LocalLoginProxy"
+        private const val MAX_HEADER_BYTES = 64 * 1024
+        private const val MAX_BODY_BYTES = 32 * 1024 * 1024
+    }
+
+    private var serverSocket: ServerSocket? = null
+    private val running = AtomicBoolean(false)
+
+    @Volatile
+    var port: Int = 0
+        private set
+
+    val baseUrl: String get() = "http://127.0.0.1:$port"
+
+    /**
+     * 是否见过 POST /login 或 /register（登录成功判定的 armed 标志）：
+     * 没提交过认证表单就跳到首页（匿名 cookie 也在）不算登录成功。
+     */
+    @Volatile
+    var authPostSeen: Boolean = false
+        private set
+
+    /** 镜像 host（含 www 变体），长名在前保证改写顺序正确。 */
+    private val mirrorHosts: List<String> =
+        HANIME_HOSTNAME.flatMap { listOf("www.$it", it) }.sortedByDescending { it.length }
+
+    /** 同步绑定 127.0.0.1 随机端口并起 accept 线程；成功返回 true。 */
+    fun start(): Boolean {
+        if (running.get()) return true
+        return try {
+            val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+            serverSocket = socket
+            port = socket.localPort
+            running.set(true)
+            Thread({ acceptLoop(socket) }, "LocalLoginProxy-accept").apply {
+                isDaemon = true
+                start()
+            }
+            Log.i(TAG, "listening on $baseUrl -> https://$targetHost")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "start failed: ${e.javaClass.simpleName}: ${e.message}")
+            running.set(false)
+            false
+        }
+    }
+
+    fun stop() {
+        running.set(false)
+        runCatching { serverSocket?.close() }
+        serverSocket = null
+        Log.i(TAG, "stopped")
+    }
+
+    private fun acceptLoop(socket: ServerSocket) {
+        while (running.get()) {
+            val client = try {
+                socket.accept()
+            } catch (e: Exception) {
+                if (running.get()) Log.w(TAG, "accept failed: ${e.javaClass.simpleName}")
+                break
+            }
+            Thread({ handleConnection(client) }, "LocalLoginProxy-conn").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    private fun handleConnection(socket: Socket) {
+        try {
+            socket.soTimeout = 60_000
+            val input = BufferedInputStream(socket.getInputStream())
+            val output = BufferedOutputStream(socket.getOutputStream())
+            // keep-alive：一连接多请求，直到浏览器要求关闭或出错
+            while (running.get()) {
+                val request = readRequest(input, output) ?: break
+                val keepAlive = handleRequest(request, output)
+                output.flush()
+                if (!keepAlive) break
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "connection error: ${e.javaClass.simpleName}: ${e.message}")
+        } finally {
+            runCatching { socket.close() }
+        }
+    }
+
+    private class HttpRequest(
+        val method: String,
+        val path: String,
+        val headers: List<Pair<String, String>>,
+        val body: ByteArray?,
+        val keepAlive: Boolean,
+    ) {
+        fun header(name: String): String? =
+            headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
+    }
+
+    /** 读一个 HTTP 请求；连接已关闭/无数据返回 null。 */
+    private fun readRequest(input: InputStream, output: OutputStream): HttpRequest? {
+        val requestLine = readLine(input) ?: return null
+        if (requestLine.isBlank()) return null
+        val parts = requestLine.split(' ')
+        if (parts.size < 2) return null
+        val method = parts[0].uppercase()
+        var path = parts[1]
+        val version = parts.getOrNull(2) ?: "HTTP/1.1"
+        // absolute-form 兜底：http://127.0.0.1:<port>/path -> /path
+        if (path.startsWith("http://") || path.startsWith("https://")) {
+            val uri = runCatching { java.net.URI(path) }.getOrNull()
+            if (uri != null) {
+                path = (uri.rawPath?.ifEmpty { "/" } ?: "/") +
+                    (uri.rawQuery?.let { "?$it" } ?: "")
+            }
+        }
+        if (!path.startsWith("/")) path = "/$path"
+
+        val headers = mutableListOf<Pair<String, String>>()
+        var headerBytes = requestLine.length
+        while (true) {
+            val line = readLine(input) ?: return null
+            if (line.isEmpty()) break
+            headerBytes += line.length
+            if (headerBytes > MAX_HEADER_BYTES) return null
+            val idx = line.indexOf(':')
+            if (idx > 0) {
+                headers.add(line.substring(0, idx).trim() to line.substring(idx + 1).trim())
+            }
+        }
+        fun header(name: String): String? =
+            headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
+
+        if (header("Expect")?.contains("100-continue", ignoreCase = true) == true) {
+            output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            output.flush()
+        }
+
+        val body: ByteArray? = when {
+            header("Transfer-Encoding")?.contains("chunked", ignoreCase = true) == true ->
+                readChunkedBody(input)
+            else -> {
+                val length = header("Content-Length")?.toIntOrNull() ?: 0
+                when {
+                    length <= 0 -> null
+                    length > MAX_BODY_BYTES -> return null
+                    else -> readFully(input, length)
+                }
+            }
+        }
+
+        val connection = header("Connection")?.lowercase() ?: ""
+        val keepAlive = when {
+            connection.contains("close") -> false
+            version.equals("HTTP/1.0", ignoreCase = true) -> connection.contains("keep-alive")
+            else -> true
+        }
+        return HttpRequest(method, path, headers, body, keepAlive)
+    }
+
+    /** 处理一个请求并写响应；返回是否保持连接。 */
+    private fun handleRequest(request: HttpRequest, output: OutputStream): Boolean {
+        val pathOnly = request.path.substringBefore('?')
+        if (request.method == "POST" && (pathOnly == "/login" || pathOnly == "/register")) {
+            authPostSeen = true
+        }
+
+        // 转发头：剥逐跳头与条件请求头（避免 304 无 body 的 keep-alive 麻烦）、
+        // Accept-Encoding（让 OkHttp 自行 gzip 并透明解压，HTML 才改写得动）；
+        // Origin/Referer 里的 127 地址还原回真实 https host；Cookie 原样透传。
+        val dropHeaders = setOf(
+            "host", "content-length", "content-type", "transfer-encoding",
+            "connection", "proxy-connection", "accept-encoding", "expect",
+            "if-none-match", "if-modified-since", "if-match",
+            "if-unmodified-since", "if-range",
+        )
+        val forwardHeaders = request.headers
+            .filter { it.first.lowercase() !in dropHeaders }
+            .map { (name, value) ->
+                if (name.equals("Origin", true) || name.equals("Referer", true)) {
+                    name to value.replace(baseUrl, "https://$targetHost")
+                } else {
+                    name to value
+                }
+            }
+
+        val url = "https://$targetHost${request.path}"
+        val resp = try {
+            HyWebViewHelper.forward(
+                method = request.method,
+                url = url,
+                headers = forwardHeaders,
+                body = request.body,
+                contentType = request.header("Content-Type"),
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "forward failed: ${request.method} $pathOnly (${e.javaClass.simpleName}: ${e.message})")
+            writeErrorPage(output, "连接失败，请稍后重试。")
+            return false
+        }
+
+        resp.use {
+            val code = it.code
+            val contentType = it.header("Content-Type") ?: ""
+            var bodyBytes = if (request.method == "HEAD") {
+                ByteArray(0)
+            } else {
+                runCatching { it.body?.bytes() }.getOrNull() ?: ByteArray(0)
+            }
+            // 静态 HTML 绝对地址改写回本地（co3 同款）；OkHttp 已透明解压 gzip
+            if (bodyBytes.isNotEmpty() && contentType.contains("text/html", ignoreCase = true)) {
+                val html = String(bodyBytes, Charsets.UTF_8)
+                bodyBytes = rewriteAbsoluteUrls(html).toByteArray(Charsets.UTF_8)
+            }
+
+            val head = StringBuilder()
+            head.append("HTTP/1.1 ").append(code).append(' ')
+                .append(it.message.ifBlank { "OK" }).append("\r\n")
+            for ((name, value) in it.headers) {
+                when {
+                    name.equals("Set-Cookie", true) ->
+                        head.append("Set-Cookie: ").append(fixSetCookie(value)).append("\r\n")
+                    name.equals("Location", true) ->
+                        head.append("Location: ").append(rewriteAbsoluteUrls(value)).append("\r\n")
+                    name.lowercase() in setOf(
+                        "content-length", "transfer-encoding", "connection",
+                        "keep-alive", "strict-transport-security",
+                        "content-encoding", "alt-svc",
+                    ) -> Unit // 逐跳/HSTS/已解压的编码头不回浏览器
+                    else -> head.append(name).append(": ").append(value).append("\r\n")
+                }
+            }
+            head.append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+            if (!request.keepAlive) head.append("Connection: close\r\n")
+            head.append("\r\n")
+            output.write(head.toString().toByteArray(Charsets.US_ASCII))
+            if (bodyBytes.isNotEmpty()) output.write(bodyBytes)
+            Log.i(TAG, "${request.method} $pathOnly -> $code (${bodyBytes.size}b)")
+        }
+        return request.keepAlive
+    }
+
+    /** 各镜像 host 的绝对地址 -> 本地转发地址（https/http/协议相对都改）。 */
+    private fun rewriteAbsoluteUrls(text: String): String {
+        var result = text
+        for (host in mirrorHosts) {
+            result = result
+                .replace("https://$host", baseUrl)
+                .replace("http://$host", baseUrl)
+                .replace("//$host", "//127.0.0.1:$port")
+        }
+        return result
+    }
+
+    /** Set-Cookie 改写保证 WebView 能存进 127 域：剥 Domain/Secure，SameSite→Lax。 */
+    private fun fixSetCookie(raw: String): String = raw
+        .replace(Regex("(?i);\\s*Domain=[^;]+"), "")
+        .replace(Regex("(?i);\\s*Secure(?=;|$)"), "")
+        .replace(Regex("(?i);\\s*SameSite=[^;]+"), "; SameSite=Lax")
+
+    private fun writeErrorPage(output: OutputStream, message: String) {
+        val body = "<!DOCTYPE html><html><body><h3>连接失败</h3><p>$message</p></body></html>"
+            .toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 502 Bad Gateway\r\n" +
+            "Content-Type: text/html; charset=utf-8\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "Content-Length: ${body.size}\r\n" +
+            "Connection: close\r\n\r\n"
+        runCatching {
+            output.write(head.toByteArray(Charsets.US_ASCII))
+            output.write(body)
+            output.flush()
+        }
+    }
+
+    /** 读一行（CRLF 或 LF 结尾）；EOF 且无数据返回 null。 */
+    private fun readLine(input: InputStream): String? {
+        val buffer = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b == -1) {
+                return if (buffer.size() == 0) null
+                else String(buffer.toByteArray(), Charsets.ISO_8859_1).trimEnd('\r')
+            }
+            if (b == '\n'.code) {
+                return String(buffer.toByteArray(), Charsets.ISO_8859_1).trimEnd('\r')
+            }
+            buffer.write(b)
+            if (buffer.size() > MAX_HEADER_BYTES) return null
+        }
+    }
+
+    private fun readFully(input: InputStream, length: Int): ByteArray? {
+        val buffer = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val read = input.read(buffer, offset, length - offset)
+            if (read == -1) return null
+            offset += read
+        }
+        return buffer
+    }
+
+    private fun readChunkedBody(input: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val sizeLine = readLine(input) ?: return null
+            val size = sizeLine.substringBefore(';').trim().toIntOrNull(16) ?: return null
+            if (size == 0) {
+                // trailer 头读到空行
+                while (true) {
+                    val trailer = readLine(input) ?: return null
+                    if (trailer.isEmpty()) break
+                }
+                break
+            }
+            if (out.size() + size > MAX_BODY_BYTES) return null
+            val chunk = readFully(input, size) ?: return null
+            out.write(chunk)
+            // chunk 后 CRLF
+            readLine(input) ?: return null
+        }
+        return out.toByteArray()
+    }
+}

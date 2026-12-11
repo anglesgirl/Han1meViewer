@@ -6,9 +6,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_URL
 import okhttp3.CookieJar
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -260,6 +263,57 @@ object HyWebViewHelper {
     /** 直连 GET（走 DoH 拿 IP，不做 ECH）：用于 ECH 失败时的回退 */
     private fun doGetDirect(url: String, request: WebResourceRequest): okhttp3.Response? {
         return doGet(url, request, useEch = false)
+    }
+
+    /**
+     * 本地转发代理（LocalLoginProxy）的转发入口：与 [intercept] 同一套 ECH 策略——
+     * ECH 先行（幂等方法失败后等 700ms 重试一次），ECH-required host 失败直接抛
+     * （调用方回 502，fail-closed，绝不明文直连），非 required 才回落 DoH 直连。
+     * 不跟随重定向（302 + Set-Cookie 原样回浏览器）、NO_COOKIES（Cookie 头由
+     * 调用方原样透传，CookieManager 管）。调用方负责 close 返回的 Response。
+     * [headers] 不得含 Host/Content-Length/Content-Type（Content-Type 单独传）。
+     */
+    fun forward(
+        method: String,
+        url: String,
+        headers: List<Pair<String, String>>,
+        body: ByteArray?,
+        contentType: String?,
+    ): okhttp3.Response {
+        val host = hostOf(url)
+        fun buildRequest(): Request {
+            val builder = Request.Builder().url(url)
+            headers.forEach { (k, v) -> builder.addHeader(k, v) }
+            val mediaType = contentType?.toMediaTypeOrNull()
+            val requestBody = when {
+                method == "GET" || method == "HEAD" -> null
+                body != null -> body.toRequestBody(mediaType)
+                method == "POST" || method == "PUT" || method == "PATCH" ->
+                    ByteArray(0).toRequestBody(mediaType)
+                else -> null
+            }
+            return builder.method(method, requestBody).build()
+        }
+        val idempotent = method == "GET" || method == "HEAD"
+        val attempts = if (idempotent) 2 else 1
+        var lastError: Exception? = null
+        repeat(attempts) { attempt ->
+            try {
+                return echClient.newCall(buildRequest()).execute()
+            } catch (e: Exception) {
+                lastError = e
+                Log.w(TAG, "forward ECH attempt ${attempt + 1}/$attempts failed: $method host=$host (${e.javaClass.simpleName})")
+                if (attempt == 0 && attempts > 1) {
+                    try { Thread.sleep(700) } catch (_: Exception) {}
+                }
+            }
+        }
+        if (ConscryptEch.isEchRequired(host)) {
+            Log.e(TAG, "forward ECH required for host=$host; refusing direct fallback")
+            throw lastError ?: IOException("ECH forward failed for $host")
+        }
+        Log.w(TAG, "forward ECH failed, direct fallback: $method host=$host")
+        return directClient.newCall(buildRequest()).execute()
     }
 
     /** OkHttp Response → WebResourceResponse（流式，不进内存，防 OOM） */
