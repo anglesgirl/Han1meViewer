@@ -205,6 +205,7 @@ fun MainNavHost(
                 onBack = onBack,
                 onNavigateToVideo = onNavigateToVideo,
                 onGoHome = { navigator.goHome() },
+                userName = username,
             )
         }
         screen<DownloadRoute> {
