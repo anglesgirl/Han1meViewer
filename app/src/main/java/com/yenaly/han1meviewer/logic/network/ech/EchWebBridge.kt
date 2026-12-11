@@ -207,7 +207,12 @@ class EchWebBridge(
                     // 挂 VPN 时验证码常因出口 IP 不一致被拒）。
                     val rejected = location != null &&
                         location!!.contains("/login", ignoreCase = true)
-                    val diag = "POST $code → $safeLocationHost " +
+                    // 诊断行带上 Location 路径：只打 host 时相对路径 /login 会兜底
+                    // 打印请求域名，看着像跳回首页，其实是被拒绝跳回登录页。
+                    val locationPath = location?.let {
+                        runCatching { android.net.Uri.parse(it).path }.getOrNull()
+                    }
+                    val diag = "POST $code → $safeLocationHost${locationPath ?: ""} " +
                         "cookie:${finalCookie.length} loginCk:$hasLoginCookie " +
                         "token:${body.contains("_token")}"
                     Log.i(TAG, "login not ok: code=$code rejected=$rejected")
