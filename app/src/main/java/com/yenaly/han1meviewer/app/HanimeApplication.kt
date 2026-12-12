@@ -90,8 +90,6 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
             // 之前优先 kathttp3（H3/QUIC），但 H3 在用户网络上握手成功、
             // 传数据 30 秒读超时，同一节点 H2 却正常；图片与视频一致，
             // 全走 OkHttp/H2（HDns + CdnHostRewriter），不再试 H3。
-            // 在这里挂上 HDns、超时与应用统一的 UA（代理沿用全局默认的 ProxySelector）；
-            // 手动注册的组件排在 ServiceLoader 默认组件之前，会优先生效。
             .components {
                 add(
                     OkHttpImageFetcher.Factory(
@@ -103,4 +101,133 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
                             .addInterceptor(CdnHostRewriter())
                             .addInterceptor(UserAgentInterceptor)
                             .build()
+                    )
+                )
+            }
+            .build()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // #676 部分情况下会OOM，设置内存上限
+        // UI_HIDDEN 是官方推荐释放 Bitmap 等界面资源的等级，同时也能覆盖后台内存压力。
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            SingletonImageLoader.get(this).memoryCache?.clear()
+        }
+    }
+
+    private fun initCrashX() {
+        CrashConfig.Builder.create()
+            .backgroundMode(CrashConfig.BACKGROUND_MODE_SHOW_CUSTOM)
+            .enabled(true)
+            .includeDeviceInfo(true)
+            .showErrorDetails(true)
+            .showRestartButton(true)
+            .showCloseButton(true)
+            .showReportButton(true)
+            .showCopyButtonInDetails(true)
+            .logErrorOnRestart(true)
+            .trackActivities(true)
+            .minTimeBetweenCrashesMs(3000)
+            .errorTitle(getString(R.string.crash_title))
+            .errorDrawable(R.drawable.h_chan_cry)
+            .errorMessage(getString(R.string.crash_message))
+            .restartButtonText(getString(R.string.crash_restart))
+            .closeButtonText(getString(R.string.crash_close))
+            .detailsButtonText(getString(R.string.crash_details))
+            .reportButtonText(getString(R.string.crash_report))
+            .copyButtonText(getString(R.string.crash_copy))
+            .restartActivity(MainActivity::class.java)
+            .apply()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (!isMainProcess()) return
+        initCrashX()
+        // 启动时媒体 CDN 优选（2026-12-08）：后台解析 + 测速选最快 IP，
+        // 每次打开都做一次，不等播不了再去设置里看；含备用 CDN 默认开
+        // 的一次性迁移。失败静默保留上次结果。
+        StartupCdnOptimizer.start()
+        ThemeUtils.applyDarkModeFromPreferences(this)
+        ProxySelector.setDefault(HProxySelector(settingsStore))
+        HProxySelector.rebuildNetwork()
+        initFirebase()
+        initNotificationChannel()
+
+        val selected = Preferences.fakeLauncherIcon
+        switchLauncher(selected)
+    }
+
+    private fun initFirebase() {
+        // 用于处理 Firebase Analytics 初始化
+        Firebase.analytics.setAnalyticsCollectionEnabled(Preferences.isAnalyticsEnabled)
+        // 用于处理 Firebase Crashlytics 初始化
+        Firebase.crashlytics.apply {
+            isCrashlyticsCollectionEnabled = !BuildConfig.DEBUG
+            setCustomKeys {
+                key(
+                    FirebaseConstants.APP_LANGUAGE,
+                    AppLocale.preferredLanguage.toLanguageTag()
+                )
+                key(
+                    FirebaseConstants.VERSION_SOURCE,
+                    BuildConfig.VERSION_SOURCE
+                )
+            }
+            // 网络环境上下文键（站点/镜像/代理/DoH 等），崩溃时用于还原用户网络配置
+            HAnalytics.updateNetworkContextKeys()
+        }
+        // 用于处理 Firebase Remote Config 初始化
+        Firebase.remoteConfig.apply {
+            setConfigSettingsAsync(remoteConfigSettings {
+                minimumFetchIntervalInSeconds = if (BuildConfig.DEBUG) 0 else 3 * 60 * 60
+                fetchTimeoutInSeconds = 10
+            })
+            setDefaultsAsync(FirebaseConstants.remoteConfigDefaults)
+            fetchAndActivate().addOnCompleteListener {
+                appSession.getLatestVersion(delayMillis = 200)
+            }
+        }
+        Firebase.database.setPersistenceEnabled(true)
+    }
+
+    private fun initNotificationChannel() {
+        val nm = NotificationManagerCompat.from(this)
+
+        val hanimeDownloadChannel = NotificationChannelCompat.Builder(
+            DOWNLOAD_NOTIFICATION_CHANNEL,
+            NotificationManagerCompat.IMPORTANCE_HIGH
+        ).setName("Hanime Download").build()
+        nm.createNotificationChannel(hanimeDownloadChannel)
+
+        val appUpdateChannel = NotificationChannelCompat.Builder(
+            UPDATE_NOTIFICATION_CHANNEL,
+            NotificationManagerCompat.IMPORTANCE_HIGH
+        ).setName("App Update").build()
+        nm.createNotificationChannel(appUpdateChannel)
+    }
+    fun switchLauncher(alias: String) {
+        val pm = packageManager
+
+        val allAliases = listOf(
+            "com.yenaly.han1meviewer.LauncherAliasDefault",
+            "com.yenaly.han1meviewer.LauncherFakeCalc",
+            "com.yenaly.han1meviewer.LauncherFakeCornhub",
+            "com.yenaly.han1meviewer.LauncherFakeXxt"
+        )
+
+        allAliases.forEach { a ->
+            val state = if (a == alias)
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+
+            pm.setComponentEnabledSetting(
+                ComponentName(this, a),
+                state,
+                PackageManager.DONT_KILL_APP
+            )
+        }
+    }
 }
