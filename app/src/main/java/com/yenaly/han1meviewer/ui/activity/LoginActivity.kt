@@ -123,9 +123,11 @@ class LoginActivity : BaseActivity() {
             // co3 main 架构：入口改写，WebView 只访问 http://127.0.0.1:<port>/login，
             // 本地转发服务还原 Host/SNI/Origin/Referer 后经 ECH 转发到真实镜像。
             // 不做 shouldInterceptRequest 拦截、不做表单劫持/代发：表单浏览器原生
-            // POST 到本地（body 完整），验证码与提交同出口；第三方（如 hCaptcha）
-            // 直连。静态 HTML 绝对地址由转发服务改写，运行时 fetch/XHR/location
-            // 由 injectLocalRewrite 注入改写。Cookie 落 127 域，成功后取出来存。
+            // POST 到本地（body 完整），验证码与提交同出口。hCaptcha 全链路
+            // （脚本/iframe/API）也经本地转发走 ECH，独立 127.0.0.2 origin
+            // 隔离 cookie（见 LocalLoginProxy.HCAPTCHA_ROUTES）。静态 HTML
+            // 绝对地址由转发服务改写，运行时 fetch/XHR/location 由
+            // injectLocalRewrite 注入改写。Cookie 落 127 域，成功后取出来存。
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -287,6 +289,10 @@ class LoginActivity : BaseActivity() {
             .joinToString("\n") { host ->
                 "                      .replace('https://$host', base)"
             }
+        val hcaptchaReplacements = LocalLoginProxy.HCAPTCHA_ROUTES
+            .joinToString("\n") { (host, prefix) ->
+                "                      .replace('https://$host', cbase + '$prefix')"
+            }
         try {
             view.evaluateJavascript(
                 """
@@ -294,11 +300,13 @@ class LoginActivity : BaseActivity() {
                   if (window.__hyLocalRewrite) return;
                   window.__hyLocalRewrite = 1;
                   var base = '${proxy.baseUrl}';
+                  var cbase = '${proxy.hcaptchaBaseUrl}';
                   function rewrite(u){
                     if (typeof u !== 'string') return u;
                     return u
 $replacements
-                      .replace('https://vdownload.hembed.com', base + '/__hembed__');
+                      .replace('https://vdownload.hembed.com', base + '/__hembed__')
+$hcaptchaReplacements;
                   }
                   try {
                     var nf = window.fetch;

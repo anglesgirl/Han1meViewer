@@ -40,10 +40,35 @@ class LocalLoginProxy(private val targetHost: String) {
          * 不改写则 WebView 直连，中国移动按 SNI 封锁该 host 必裂图。
          * 改写到本地 [HEMBED_PREFIX] 前缀路径，由本代理转发到真实 host，
          * 转发链上的 CdnHostRewriter 会再换备用域名绕开 SNI 封锁。
-         * 第三方直连域名（hCaptcha/字体/jQuery 等）不在此列，不要误纳。
          */
         const val HEMBED_HOST = "vdownload.hembed.com"
         const val HEMBED_PREFIX = "/__hembed__"
+
+        /**
+         * hCaptcha 全链路域名 -> 本地前缀路径。脚本、iframe 资源、挑战图片、
+         * API、报告与 PST issuer 都经本代理走 ECH 转发，不再让 WebView
+         * 系统 DNS + 明文 SNI 直连（用户 4G 上加载很慢）。
+         *
+         * 安全边界（已读 2026-12-12 线上 api.js 与 iframe 内联脚本核实）：
+         * - 父页面与 iframe 两侧 postMessage 的 targetOrigin 都被强制为 "*"， 
+         *   接收侧 origin 校验也接受 "*"，iframe origin 变成本地地址不会被拒收。
+         * - api.js 官方支持 assethost/imghost/endpoint/reportapi/pstissuer
+         *   自定义 host 参数（从 currentScript.src 的 query 解析），改写脚本
+         *   URL 时注入本地前缀，iframe 内部资源/API 自然走本地转发，
+         *   不需要改写 api.js/iframe 正文。iframe HTML 带 CSP inline-script
+         *   hash，代理绝不能改它的正文，否则内联脚本被 CSP 拦截。
+         * - hCaptcha 使用独立 loopback 地址 127.0.0.2（与站点 127.0.0.1
+         *   不同 origin/cookie 域），避免 __cf_bm 等 cookie 与站点互串覆盖。
+         */
+        val HCAPTCHA_ROUTES: List<Pair<String, String>> = listOf(
+            "js.hcaptcha.com" to "/__hcaptcha_js__",
+            "newassets.hcaptcha.com" to "/__hcaptcha_assets__",
+            "imgs.hcaptcha.com" to "/__hcaptcha_imgs__",
+            "api.hcaptcha.com" to "/__hcaptcha_api__",
+            "api2.hcaptcha.com" to "/__hcaptcha_api2__",
+            "accounts.hcaptcha.com" to "/__hcaptcha_report__",
+            "pst-issuer.hcaptcha.com" to "/__hcaptcha_pst__",
+        )
 
         /**
          * 服务器 flash 错误消息中文化：站点 Laravel 缺中文翻译时直接把
@@ -65,13 +90,19 @@ class LocalLoginProxy(private val targetHost: String) {
     }
 
     private var serverSocket: ServerSocket? = null
+    private var hcaptchaServerSocket: ServerSocket? = null
     private val running = AtomicBoolean(false)
 
     @Volatile
     var port: Int = 0
         private set
 
+    /** hCaptcha 独立 loopback 地址；绑不上 127.0.0.2 时回落站点地址保登录可用。 */
+    @Volatile
+    private var hcaptchaLoopbackHost: String = "127.0.0.1"
+
     val baseUrl: String get() = "http://127.0.0.1:$port"
+    val hcaptchaBaseUrl: String get() = "http://$hcaptchaLoopbackHost:$port"
 
     /**
      * 是否见过 POST /login 或 /register（登录成功判定的 armed 标志）：
@@ -103,11 +134,28 @@ class LocalLoginProxy(private val targetHost: String) {
             serverSocket = socket
             port = socket.localPort
             running.set(true)
+            // hCaptcha 独立 origin：同端口再绑 127.0.0.2（整个 127/8 都是
+            // loopback）。绑不上不 fail-closed，回落 127.0.0.1 同源转发，
+            // 只是 cookie 与站点同域（旧行为），登录仍可用。
+            hcaptchaLoopbackHost = try {
+                val captchaSocket =
+                    ServerSocket(port, 50, InetAddress.getByName("127.0.0.2"))
+                hcaptchaServerSocket = captchaSocket
+                Thread({ acceptLoop(captchaSocket) }, "LocalLoginProxy-accept-captcha")
+                    .apply {
+                        isDaemon = true
+                        start()
+                    }
+                "127.0.0.2"
+            } catch (e: Exception) {
+                Log.w(TAG, "bind 127.0.0.2 failed, hcaptcha shares site origin: ${e.message}")
+                "127.0.0.1"
+            }
             Thread({ acceptLoop(socket) }, "LocalLoginProxy-accept").apply {
                 isDaemon = true
                 start()
             }
-            Log.i(TAG, "listening on $baseUrl -> https://$targetHost")
+            Log.i(TAG, "listening on $baseUrl -> https://$targetHost, hcaptcha on $hcaptchaBaseUrl")
             true
         } catch (e: Exception) {
             Log.e(TAG, "start failed: ${e.javaClass.simpleName}: ${e.message}")
@@ -119,7 +167,9 @@ class LocalLoginProxy(private val targetHost: String) {
     fun stop() {
         running.set(false)
         runCatching { serverSocket?.close() }
+        runCatching { hcaptchaServerSocket?.close() }
         serverSocket = null
+        hcaptchaServerSocket = null
         Log.i(TAG, "stopped")
     }
 
@@ -254,9 +304,28 @@ class LocalLoginProxy(private val targetHost: String) {
             return false
         }
 
+        // 前缀路由：图片 CDN -> hembed，hCaptcha 前缀 -> 对应真实 host，
+        // 其余到镜像 host。Host/SNI 由转发 URL 的真实域名决定。
+        val hcaptchaRoute = HCAPTCHA_ROUTES.firstOrNull { (_, prefix) ->
+            pathOnly == prefix || pathOnly.startsWith("$prefix/")
+        }
+        val url = when {
+            hcaptchaRoute != null -> {
+                val (host, prefix) = hcaptchaRoute
+                "https://$host" + request.path.removePrefix(prefix).ifEmpty { "/" }
+            }
+            pathOnly == HEMBED_PREFIX || pathOnly.startsWith("$HEMBED_PREFIX/") ->
+                "https://$HEMBED_HOST" + request.path.removePrefix(HEMBED_PREFIX)
+                    .ifEmpty { "/" }
+            else -> "https://$targetHost${request.path}"
+        }
+
         // 转发头：剥逐跳头与条件请求头（避免 304 无 body 的 keep-alive 麻烦）、
         // Accept-Encoding（让 OkHttp 自行 gzip 并透明解压，HTML 才改写得动）；
-        // Origin/Referer 里的 127 地址还原回真实 https host；Cookie 原样透传。
+        // Origin/Referer 里的本地地址按来源还原回真实 https origin
+        // （站点页 -> 镜像 host，hCaptcha iframe -> newassets，见
+        // restoreOriginReferer）；Cookie 原样透传（hCaptcha 独立 loopback
+        // origin，浏览器不会把站点 cookie 发到这里，反之亦然）。
         val dropHeaders = setOf(
             "host", "content-length", "content-type", "transfer-encoding",
             "connection", "proxy-connection", "accept-encoding", "expect",
@@ -267,21 +336,11 @@ class LocalLoginProxy(private val targetHost: String) {
             .filter { it.first.lowercase() !in dropHeaders }
             .map { (name, value) ->
                 if (name.equals("Origin", true) || name.equals("Referer", true)) {
-                    name to value.replace(baseUrl, "https://$targetHost")
+                    name to restoreOriginReferer(value)
                 } else {
                     name to value
                 }
             }
-
-        // 图片 CDN 前缀路径转发到 hembed 真实 host，其余到镜像 host
-        val url = if (request.path == HEMBED_PREFIX ||
-            request.path.startsWith("$HEMBED_PREFIX/")
-        ) {
-            "https://$HEMBED_HOST" + request.path.removePrefix(HEMBED_PREFIX)
-                .ifEmpty { "/" }
-        } else {
-            "https://$targetHost${request.path}"
-        }
         val resp = try {
             HyWebViewHelper.forward(
                 method = request.method,
@@ -330,8 +389,13 @@ class LocalLoginProxy(private val targetHost: String) {
             // 204/304 按定义无 body：即使上游异常带了字节也丢弃，
             // 否则 keep-alive 连接上下一个响应会被这些字节污染。
             if (code == 204 || code == 304) bodyBytes = ByteArray(0)
-            // 静态 HTML 绝对地址改写回本地（co3 同款）；OkHttp 已透明解压 gzip
-            if (bodyBytes.isNotEmpty() && contentType.contains("text/html", ignoreCase = true)) {
+            // 静态 HTML 绝对地址改写回本地（co3 同款）；OkHttp 已透明解压 gzip。
+            // hCaptcha 响应正文绝不改写：iframe HTML 带 CSP inline-script
+            // hash，改一个字节内联脚本就被拦；其内部地址靠 api.js 的
+            // assethost 等官方参数走本地前缀，不需要改正文。
+            if (hcaptchaRoute == null && bodyBytes.isNotEmpty() &&
+                contentType.contains("text/html", ignoreCase = true)
+            ) {
                 val html = String(bodyBytes, Charsets.UTF_8)
                 bodyBytes = localizeAuthMessages(rewriteAbsoluteUrls(html))
                     .toByteArray(Charsets.UTF_8)
@@ -396,6 +460,56 @@ class LocalLoginProxy(private val targetHost: String) {
             .replace("https://$HEMBED_HOST", "$baseUrl$HEMBED_PREFIX")
             .replace("http://$HEMBED_HOST", "$baseUrl$HEMBED_PREFIX")
             .replace("//$HEMBED_HOST", "//127.0.0.1:$port$HEMBED_PREFIX")
+        // hCaptcha 各域名改到独立 loopback origin 的本地前缀路径
+        for ((host, prefix) in HCAPTCHA_ROUTES) {
+            result = result
+                .replace("https://$host", "$hcaptchaBaseUrl$prefix")
+                .replace("http://$host", "$hcaptchaBaseUrl$prefix")
+                .replace("//$host", "//$hcaptchaLoopbackHost:$port$prefix")
+        }
+        // 给 api.js 注入官方自定义 host 参数：iframe 资源/图片/API/报告/
+        // PST 全部指向本地前缀，iframe 内部不再直连任何 hCaptcha 域名。
+        // 已带 assethost 的 URL 不重复注入。
+        val apiJsRegex = Regex(
+            "(${Regex.escape(hcaptchaBaseUrl)}/__hcaptcha_js__/1/(?:secure-)?api\\.js)" +
+                "(\\?[^\"'<>\\s]*)?",
+        )
+        result = apiJsRegex.replace(result) { match ->
+            val query = match.groupValues[2]
+            if (query.contains("assethost=")) {
+                match.value
+            } else {
+                val separator = if (query.isEmpty()) "?" else "&"
+                match.value + separator +
+                    "assethost=$hcaptchaBaseUrl/__hcaptcha_assets__" +
+                    "&imghost=$hcaptchaBaseUrl/__hcaptcha_imgs__" +
+                    "&endpoint=$hcaptchaBaseUrl/__hcaptcha_api__" +
+                    "&reportapi=$hcaptchaBaseUrl/__hcaptcha_report__" +
+                    "&pstissuer=$hcaptchaBaseUrl/__hcaptcha_pst__"
+            }
+        }
+        return result
+    }
+
+    /**
+     * Origin/Referer 还原：本地地址按来源换回真实 https origin。
+     * - hCaptcha 前缀路径 -> 对应真实 host（iframe 内资源/API 的 Referer）；
+     * - hCaptcha origin 本身（iframe 发出的 fetch Origin）-> newassets
+     *   （iframe 的真实 origin）；
+     * - 站点本地地址 -> 镜像 host（登录表单/页面请求，与既有行为一致）。
+     */
+    private fun restoreOriginReferer(value: String): String {
+        var result = value
+        for ((host, prefix) in HCAPTCHA_ROUTES) {
+            result = result.replace("$hcaptchaBaseUrl$prefix", "https://$host")
+        }
+        // 独立 origin 时 iframe 的裸 Origin 才可辨识；回落同源时与站点
+        // Origin 无法区分，保持旧行为按站点还原。
+        if (hcaptchaBaseUrl != baseUrl) {
+            result = result.replace(hcaptchaBaseUrl, "https://newassets.hcaptcha.com")
+        }
+        result = result.replace("$baseUrl$HEMBED_PREFIX", "https://$HEMBED_HOST")
+        result = result.replace(baseUrl, "https://$targetHost")
         return result
     }
 
@@ -416,10 +530,15 @@ class LocalLoginProxy(private val targetHost: String) {
         return result
     }
 
-    /** Set-Cookie 改写保证 WebView 能存进 127 域：剥 Domain/Secure，SameSite→Lax。 */
+    /**
+     * Set-Cookie 改写保证 WebView 能存进本地域：剥 Domain/Secure，SameSite→Lax。
+     * Partitioned 必须一并剥：它要求 Secure，Secure 被剥后留着会被
+     * Chromium 整条拒存（hCaptcha 的 __cf_bm 就带 Partitioned）。
+     */
     private fun fixSetCookie(raw: String): String = raw
         .replace(Regex("(?i);\\s*Domain=[^;]+"), "")
         .replace(Regex("(?i);\\s*Secure(?=;|$)"), "")
+        .replace(Regex("(?i);\\s*Partitioned(?=;|$)"), "")
         .replace(Regex("(?i);\\s*SameSite=[^;]+"), "; SameSite=Lax")
 
     private fun writeErrorPage(output: OutputStream, message: String) {
