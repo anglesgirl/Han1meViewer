@@ -297,7 +297,8 @@ class LoginActivity : BaseActivity() {
                   function rewrite(u){
                     if (typeof u !== 'string') return u;
                     return u
-$replacements;
+$replacements
+                      .replace('https://vdownload.hembed.com', base + '/__hembed__');
                   }
                   try {
                     var nf = window.fetch;

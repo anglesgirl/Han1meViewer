@@ -34,6 +34,34 @@ class LocalLoginProxy(private val targetHost: String) {
         private const val TAG = "LocalLoginProxy"
         private const val MAX_HEADER_BYTES = 64 * 1024
         private const val MAX_BODY_BYTES = 32 * 1024 * 1024
+
+        /**
+         * 登录页图片 CDN（logo/默认头像等 7 处）：不在镜像 host 列表里，
+         * 不改写则 WebView 直连，中国移动按 SNI 封锁该 host 必裂图。
+         * 改写到本地 [HEMBED_PREFIX] 前缀路径，由本代理转发到真实 host，
+         * 转发链上的 CdnHostRewriter 会再换备用域名绕开 SNI 封锁。
+         * 第三方直连域名（hCaptcha/字体/jQuery 等）不在此列，不要误纳。
+         */
+        const val HEMBED_HOST = "vdownload.hembed.com"
+        const val HEMBED_PREFIX = "/__hembed__"
+
+        /**
+         * 服务器 flash 错误消息中文化：站点 Laravel 缺中文翻译时直接把
+         * 语言键（如 auth.failed）原样打在页面横幅上，用户看不懂。
+         * 只替换 `>消息<` 这种整段文本节点，不动正文里偶然出现的相同串。
+         */
+        private val AUTH_MESSAGE_MAP = linkedMapOf(
+            "auth.failed" to "账号或密码不正确",
+            "auth.password" to "密码不正确",
+            "auth.throttle" to "尝试次数过多，请稍后再试",
+            "passwords.reset" to "密码已重置，请重新登录",
+            "passwords.sent" to "密码重置链接已发送到您的邮箱",
+            "passwords.throttled" to "请求太频繁，请稍后再试",
+            "passwords.token" to "密码重置链接无效或已过期",
+            "passwords.user" to "该邮箱未注册",
+            "These credentials do not match our records." to "账号或密码不正确",
+            "The h-captcha-response field is required." to "请先完成人机验证",
+        )
     }
 
     private var serverSocket: ServerSocket? = null
@@ -245,7 +273,15 @@ class LocalLoginProxy(private val targetHost: String) {
                 }
             }
 
-        val url = "https://$targetHost${request.path}"
+        // 图片 CDN 前缀路径转发到 hembed 真实 host，其余到镜像 host
+        val url = if (request.path == HEMBED_PREFIX ||
+            request.path.startsWith("$HEMBED_PREFIX/")
+        ) {
+            "https://$HEMBED_HOST" + request.path.removePrefix(HEMBED_PREFIX)
+                .ifEmpty { "/" }
+        } else {
+            "https://$targetHost${request.path}"
+        }
         val resp = try {
             HyWebViewHelper.forward(
                 method = request.method,
@@ -297,7 +333,8 @@ class LocalLoginProxy(private val targetHost: String) {
             // 静态 HTML 绝对地址改写回本地（co3 同款）；OkHttp 已透明解压 gzip
             if (bodyBytes.isNotEmpty() && contentType.contains("text/html", ignoreCase = true)) {
                 val html = String(bodyBytes, Charsets.UTF_8)
-                bodyBytes = rewriteAbsoluteUrls(html).toByteArray(Charsets.UTF_8)
+                bodyBytes = localizeAuthMessages(rewriteAbsoluteUrls(html))
+                    .toByteArray(Charsets.UTF_8)
             }
 
             val upstreamContentLength = it.header("Content-Length")
@@ -354,6 +391,28 @@ class LocalLoginProxy(private val targetHost: String) {
                 .replace("http://$host", baseUrl)
                 .replace("//$host", "//127.0.0.1:$port")
         }
+        // 图片 CDN 同理改到本地前缀路径（见 HEMBED_HOST 说明）
+        result = result
+            .replace("https://$HEMBED_HOST", "$baseUrl$HEMBED_PREFIX")
+            .replace("http://$HEMBED_HOST", "$baseUrl$HEMBED_PREFIX")
+            .replace("//$HEMBED_HOST", "//127.0.0.1:$port$HEMBED_PREFIX")
+        return result
+    }
+
+    /** 服务器英文/语言键错误消息 -> 中文（只换整段文本节点，见 AUTH_MESSAGE_MAP）。 */
+    private fun localizeAuthMessages(html: String): String {
+        var result = html
+        for ((raw, zh) in AUTH_MESSAGE_MAP) {
+            result = result.replace(
+                Regex(">\\s*${Regex.escape(raw)}\\s*<"),
+                ">$zh<",
+            )
+        }
+        // auth.throttle 带秒数时站点可能回完整英文句
+        result = result.replace(
+            Regex(">\\s*Too many login attempts[^<]*<"),
+            ">尝试次数过多，请稍后再试<",
+        )
         return result
     }
 
