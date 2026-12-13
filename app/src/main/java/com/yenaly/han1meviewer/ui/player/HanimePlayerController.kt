@@ -293,6 +293,10 @@ class HanimePlayerController(
         if (preloadedUrl == quality.second) {
             // 预加载进行中（未就绪）：不等它就绪就重建会丢掉已下好的数据；
             // 等它就绪后直接续用起播，省掉第二次探测 + 重新下载。
+            // 播放意图必须同步置位：onPlaying/onBuffering 以 playWhenReady 为
+            // 守卫，漏设会被吞——视频在播但 UI 停在暂停态、进度 ticker 不启动
+            // （2026-12-13 真机：直接点播放进度条不动，手动暂停再播放才正常）。
+            playWhenReady = true
             playWhenPreloadReady = true
             requestAudioFocus()
             _uiState.update { it.copy(state = PlayerState.BUFFERING) }
@@ -582,6 +586,8 @@ class HanimePlayerController(
             onPreloadReady()
             if (playWhenPreloadReady) {
                 // 点播放时预加载还在准备中：直接续用该内核起播，不重建。
+                // 意图再置位一次兜底（startPlayback 已设），防 onPlaying 被守卫吞。
+                playWhenReady = true
                 playWhenPreloadReady = false
                 preloadedUrl = null
                 preloadedReady = false
