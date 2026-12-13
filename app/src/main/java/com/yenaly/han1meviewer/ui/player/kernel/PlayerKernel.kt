@@ -100,12 +100,6 @@ interface PlayerKernel {
     val durationMs: Long
 
     /**
-     * 一次查询当前位置与总时长（ms）；同步查询超时返回 null，
-     * 调用方保留上一帧，禁止把超时当成位置 0。
-     */
-    fun positionAndDurationMs(): Pair<Long, Long>? = currentPositionMs to durationMs
-
-    /**
      * 准备并开始加载媒体。
      *
      * 加载完成、可以播放时会回调 [KernelListener.onPrepared]。

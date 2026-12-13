@@ -511,10 +511,9 @@ class HanimePlayerController(
     fun setSpeedIndex(index: Int) {
         val speed = PlayerDefaults.speedArray.getOrNull(index) ?: return
         _uiState.update { it.copy(speedIndex = index) }
-        // 用播放意图而非 kernel.isPlaying 同步查询：查询超时返回 false 时
-        // 会误发 pause()，播放中被暂停、大播放键冒出来。
+        val playing = kernel.isPlaying
         kernel.setSpeed(speed)
-        if (!playWhenReady) kernel.pause()
+        if (!playing) kernel.pause()
     }
 
     /**
@@ -672,11 +671,6 @@ class HanimePlayerController(
     }
 
     override fun onPaused() {
-        // 与 onPlaying/onBuffering 对称的意图守卫：用户意图是播放时，
-        // 内核迟到/误报的 onPaused（seek、缓冲就绪、同步查询超时被当成
-        // 暂停等）不能把 UI 拉回暂停态，否则播放中大播放键反复出现挡画面。
-        // 真暂停都经 pause() 先把 playWhenReady 置 false 再下发内核。
-        if (playWhenReady) return
         _uiState.update { state ->
             if (state.state == PlayerState.PLAYING || state.state == PlayerState.BUFFERING) {
                 state.copy(state = PlayerState.PAUSED)
@@ -768,15 +762,11 @@ class HanimePlayerController(
         Log.i(TAG, "startTicker")
         tickerJob = scope.launch {
             while (isActive) {
-                // 一次同步查询拿位置+时长；超时返回 null 时保留上一帧进度，
-                // 不能把位置写成 0（进度条跳回开头、与实际播放进度脱节）。
-                kernel.positionAndDurationMs()?.let { (position, duration) ->
-                    _progress.value = PlayerProgress(
-                        positionMs = position,
-                        durationMs = if (duration > 0) duration else _progress.value.durationMs,
-                        bufferedPercent = _progress.value.bufferedPercent,
-                    )
-                }
+                _progress.value = PlayerProgress(
+                    positionMs = kernel.currentPositionMs,
+                    durationMs = kernel.durationMs,
+                    bufferedPercent = _progress.value.bufferedPercent,
+                )
                 delay(PROGRESS_INTERVAL_MS.milliseconds)
             }
         }

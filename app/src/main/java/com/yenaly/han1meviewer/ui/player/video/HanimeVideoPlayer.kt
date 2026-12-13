@@ -202,39 +202,20 @@ fun HanimeVideoPlayer(
         }
     }
 
-    // 控件自动隐藏：无弹窗/气泡/拖动时 3 秒后隐藏。
-    // 计时不以播放状态为 key：缓冲时 PLAYING↔BUFFERING 反复横跳会不断
-    // 重置 3 秒计时，控件与中部暂停键长期挡画面、反复出现。
+    // 控件自动隐藏：播放中且无弹窗/气泡/拖动时 3 秒后隐藏
     LaunchedEffect(
         controlsShown,
+        uiState.state,
         currentSheet,
         bubble,
         sliderDragging,
         uiState.isGestureLocked,
     ) {
-        if (!controlsShown || currentSheet != null || bubble != null ||
-            sliderDragging || uiState.isGestureLocked
+        if (controlsShown && uiState.state == PlayerState.PLAYING &&
+            currentSheet == null && bubble == null && !sliderDragging && !uiState.isGestureLocked
         ) {
-            return@LaunchedEffect
-        }
-        delay(3_000.milliseconds)
-        // 暂停/未开始时保留控件（中部大播放键需要它）；播放或缓冲中隐藏，
-        // 缓冲指示（中部猫）不依赖控件可见性，隐藏控件不影响它。
-        if (uiState.state == PlayerState.PLAYING ||
-            uiState.state == PlayerState.BUFFERING
-        ) {
+            delay(3_000.milliseconds)
             controlsShown = false
-        } else {
-            // 暂停态点播放后 1 秒再隐藏，不必再等满 3 秒
-            snapshotFlow { uiState.state }.first {
-                it == PlayerState.PLAYING || it == PlayerState.BUFFERING
-            }
-            delay(1_000.milliseconds)
-            if (uiState.state == PlayerState.PLAYING ||
-                uiState.state == PlayerState.BUFFERING
-            ) {
-                controlsShown = false
-            }
         }
     }
 
