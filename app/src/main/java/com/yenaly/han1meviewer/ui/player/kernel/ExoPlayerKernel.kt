@@ -185,22 +185,23 @@ class ExoPlayerKernel(
                         bufferingStartMs = 0
                     }
                     Log.i(TAG, "STATE_READY reached")
-                    runOnPlayerThread {
-                        val pwr = _exoPlayer?.playWhenReady
-                        Log.i(TAG, "STATE_READY playWhenReady=$pwr")
-                        if (pwr == true) {
-                            mainHandler.post {
-                                Log.i(TAG, "notifying onPrepared+onPlaying")
-                                listener?.onPrepared()
-                                listener?.onPlaying()
-                            }
-                        } else {
-                            // 暂停态就绪：补 onPaused，把暂停中远端 seek 触发的
-                            // BUFFERING 恢复为 PAUSED（控制器带状态守卫，幂等）
-                            mainHandler.post {
-                                listener?.onPrepared()
-                                listener?.onPaused()
-                            }
+                    // 回调本身就在播放器线程，直接读 playWhenReady；
+                    // 经 runOnPlayerThread 同步查询时 300ms 超时返回 null，
+                    // 曾被 else 分支误判为暂停，播放中冒出大播放键。
+                    val pwr = _exoPlayer?.playWhenReady
+                    Log.i(TAG, "STATE_READY playWhenReady=$pwr")
+                    if (pwr == true) {
+                        mainHandler.post {
+                            Log.i(TAG, "notifying onPrepared+onPlaying")
+                            listener?.onPrepared()
+                            listener?.onPlaying()
+                        }
+                    } else {
+                        // 暂停态就绪：补 onPaused，把暂停中远端 seek 触发的
+                        // BUFFERING 恢复为 PAUSED（控制器带状态守卫，幂等）
+                        mainHandler.post {
+                            listener?.onPrepared()
+                            listener?.onPaused()
                         }
                     }
                 }
@@ -242,17 +243,16 @@ class ExoPlayerKernel(
             reason: Int,
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                runOnPlayerThread {
-                    val playing = _exoPlayer?.playWhenReady == true
-                    mainHandler.post {
-                        listener?.onSeekComplete()
-                        if (playing) {
-                            listener?.onPlaying()
-                        } else {
-                            // 暂停中 seek：把可能的 BUFFERING 拉回暂停态，
-                            // 否则 UI 会一直转圈
-                            listener?.onPaused()
-                        }
+                // 回调在播放器线程直接读；同步查询超时 null 曾被误判暂停。
+                val playing = _exoPlayer?.playWhenReady == true
+                mainHandler.post {
+                    listener?.onSeekComplete()
+                    if (playing) {
+                        listener?.onPlaying()
+                    } else {
+                        // 暂停中 seek：把可能的 BUFFERING 拉回暂停态，
+                        // 否则 UI 会一直转圈
+                        listener?.onPaused()
                     }
                 }
             }
@@ -575,4 +575,13 @@ class ExoPlayerKernel(
             if (dur == null) Log.w(TAG, "durationMs: runOnPlayerThread timed out/null")
             return dur ?: 0L
         }
+
+    override fun positionAndDurationMs(): Pair<Long, Long>? {
+        // 一次 latch 查询同时拿位置与时长；超时返回 null 由调用方保留上一帧，
+        // 不把超时写成位置 0。每 100ms 两次阻塞查询也减半主线程等待。
+        return runOnPlayerThread {
+            val player = _exoPlayer ?: return@runOnPlayerThread null
+            player.currentPosition to player.duration
+        }
+    }
 }
