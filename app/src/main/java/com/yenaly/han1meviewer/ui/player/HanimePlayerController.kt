@@ -266,6 +266,13 @@ class HanimePlayerController(
     private fun startPlayback() {
         val quality = qualityLinks.getOrNull(_uiState.value.currentQualityIndex) ?: return
         Log.i(TAG, "startPlayback: ${quality.first} -> ${quality.second}")
+        // 起播阶段标记（2026-12-13 点播放崩溃排查）：成功/失败/卡住/静默
+        // 四结局在诊断日志里都要有行——tap → kernel built → ready →
+        // first frame，缺哪行就卡在哪段。
+        DiagLog.log(
+            "player",
+            "tap play quality=${quality.first} url=${DiagLog.sanitize(quality.second)}",
+        )
         // 起播埋点：记录清晰度与内核类型，用于分析用户清晰度偏好与播放环境
         HAnalytics.logEvent(
             FirebaseConstants.EVENT_PLAYBACK_START,
@@ -412,6 +419,16 @@ class HanimePlayerController(
         currentSurface?.let { kernel.setSurface(it) }
         val state = _uiState.value
         val quality = qualityLinks.getOrNull(state.currentQualityIndex) ?: return
+        if (quality.second.isBlank()) {
+            // 空链接兜底：解析失败时别把空 URL 喂给内核，走错误态重试卡片
+            DiagLog.log("player", "prepare aborted: blank url quality=${quality.first}")
+            if (!startPaused) _uiState.update { it.copy(state = PlayerState.ERROR) }
+            return
+        }
+        DiagLog.log(
+            "player",
+            "prepare quality=${quality.first} startPaused=$startPaused pos=${positionMs}ms",
+        )
         kernel.prepare(
             MediaRequest(
                 url = quality.second,

@@ -225,6 +225,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+    // native 崩溃（硬解/驱动层）Java 版 Crashlytics 抓不到：
+    // 有用户点播放就崩且无崩溃报告（2026-12-13），补 NDK 上报。
+    implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.firebase.perf)
     implementation(libs.firebase.config)
     debugImplementation(libs.androidx.ui.test.manifest)

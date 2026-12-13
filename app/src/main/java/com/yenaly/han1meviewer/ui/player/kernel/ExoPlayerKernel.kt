@@ -30,6 +30,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.google.firebase.Firebase
+import com.google.firebase.crashlytics.crashlytics
 import com.yenaly.han1meviewer.constant.USER_AGENT
 import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.network.ech.HlsCache
@@ -154,6 +156,7 @@ class ExoPlayerKernel(
     private val exoListener = object : Player.Listener {
 
         override fun onRenderedFirstFrame() {
+            DiagLog.log("player", "first frame rendered")
             mainHandler.post { listener?.onVideoFrameReady() }
         }
 
@@ -295,7 +298,26 @@ class ExoPlayerKernel(
                 thread.quitSafely()
                 return@post
             }
-            val player = buildPlayer(request)
+            // 构建兜底（2026-12-13）：此前 buildPlayer 无 try/catch，
+            // 构建期任何异常（解码器/数据源/缓存初始化、非法 URL）都在
+            // HandlerThread 上未捕获直接崩进程。失败改为走 onError，
+            // UI 显示重试卡片，并留 DiagLog + Crashlytics non-fatal。
+            val player = try {
+                buildPlayer(request)
+            } catch (e: Throwable) {
+                Log.e(TAG, "buildPlayer failed", e)
+                DiagLog.log(
+                    "player",
+                    "BUILD FAILED ${e.javaClass.simpleName}: ${e.message} url=${DiagLog.sanitize(request.url)}",
+                )
+                runCatching {
+                    Firebase.crashlytics.recordException(e)
+                }
+                if (!released) {
+                    mainHandler.post { listener?.onError(e) }
+                }
+                return@post
+            }
             if (released) {
                 // 构建期间页面已释放：自行释放，避免孤儿播放器（纯音频、无人可停）
                 runCatching { player.release() }
@@ -304,8 +326,14 @@ class ExoPlayerKernel(
                 return@post
             }
             _exoPlayer = player
-            pendingSurface?.let { player.setVideoSurface(it) }
+            runCatching { pendingSurface?.let { player.setVideoSurface(it) } }
+                .onFailure {
+                    Log.e(TAG, "setVideoSurface failed", it)
+                    DiagLog.log("player", "SURFACE FAILED ${it.javaClass.simpleName}: ${it.message}")
+                    mainHandler.post { listener?.onError(it) }
+                }
             pendingSurface = null
+            DiagLog.log("player", "kernel built, waiting ready")
         }
     }
 
@@ -314,7 +342,10 @@ class ExoPlayerKernel(
             context,
             AdaptiveTrackSelection.Factory(),
         )
+        // 解码器回落（2026-12-13）：某些设备硬解初始化失败/不支持该编码时，
+        // 默认不回落直接报错甚至 native 崩；开启后自动换下一个解码器。
         val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
         val player = ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(createLoadControl(context))
