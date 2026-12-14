@@ -286,7 +286,7 @@ class HanimePlayerController(
             preloadedUrl = null
             preloadedReady = false
             requestAudioFocus()
-            _uiState.update { it.copy(state = PlayerState.BUFFERING) }
+            _uiState.update { it.copy(state = PlayerState.BUFFERING, errorReason = null) }
             kernel.start()
             return
         }
@@ -306,7 +306,7 @@ class HanimePlayerController(
         }
         preloadedUrl = null
         preloadedReady = false
-        _uiState.update { it.copy(state = PlayerState.PREPARING) }
+        _uiState.update { it.copy(state = PlayerState.PREPARING, errorReason = null) }
         reprepareKernel(positionMs = 0L)
     }
 
@@ -322,7 +322,7 @@ class HanimePlayerController(
             FirebaseConstants.PARAM_KERNEL to "ExoPlayer",
             FirebaseConstants.PARAM_METHOD to "retry",
         )
-        _uiState.update { it.copy(state = PlayerState.PREPARING) }
+        _uiState.update { it.copy(state = PlayerState.PREPARING, errorReason = null) }
         reprepareKernel(positionMs = 0L)
     }
 
@@ -340,7 +340,9 @@ class HanimePlayerController(
             FirebaseConstants.PARAM_QUALITY to (qualityLinks.getOrNull(index)?.first),
             FirebaseConstants.PARAM_KERNEL to "ExoPlayer",
         )
-        _uiState.update { it.copy(currentQualityIndex = index, state = PlayerState.PREPARING) }
+        _uiState.update {
+            it.copy(currentQualityIndex = index, state = PlayerState.PREPARING, errorReason = null)
+        }
         Log.i(TAG, "switchQuality: ${_uiState.value.qualities.getOrNull(index)} @$position")
         reprepareKernel(positionMs = position)
     }
@@ -382,19 +384,21 @@ class HanimePlayerController(
         when (state.state) {
             PlayerState.PLAYING, PlayerState.BUFFERING, PlayerState.PREPARING -> {
                 val position = kernel.currentPositionMs
-                _uiState.update { it.copy(state = PlayerState.PREPARING) }
+                _uiState.update { it.copy(state = PlayerState.PREPARING, errorReason = null) }
                 reprepareKernel(positionMs = position)
             }
 
             PlayerState.PAUSED -> {
                 val position = kernel.currentPositionMs
-                _uiState.update { it.copy(state = PlayerState.PREPARING) }
+                _uiState.update { it.copy(state = PlayerState.PREPARING, errorReason = null) }
                 reprepareKernel(positionMs = position, startPaused = true)
             }
 
             else -> {
                 // IDLE / COMPLETED / ERROR：回到海报态，作废预加载并按新链接重新预加载
-                _uiState.update { it.copy(state = PlayerState.IDLE, hasVideoFrame = false) }
+                _uiState.update {
+                    it.copy(state = PlayerState.IDLE, hasVideoFrame = false, errorReason = null)
+                }
                 _progress.value = PlayerProgress()
                 preloadedUrl = null
                 preloadedReady = false
@@ -702,7 +706,7 @@ class HanimePlayerController(
         _uiState.update { it.copy(videoWidth = width, videoHeight = height) }
     }
 
-    override fun onError(error: Throwable?) {
+    override fun onError(error: Throwable?, reason: PlayerErrorReason?) {
         if (playWhenPreloadReady) {
             // 等预加载起播时预加载失败：静默改走正常起播（重新 prepare），别报 ERROR。
             playWhenPreloadReady = false
@@ -725,7 +729,9 @@ class HanimePlayerController(
         }
         stopTicker()
         abandonAudioFocus()
-        Log.e(TAG, "onError: $error")
+        val failureReason = reason
+            ?: classifyPlayerError(error, isLocalSource = currentVideoUrl.isLocalMediaSource())
+        Log.e(TAG, "onError($failureReason): $error")
         // 播放器错误埋点：事件 + Crashlytics non-fatal（含内核与清晰度上下文）
         HAnalytics.logError(
             eventName = FirebaseConstants.EVENT_PLAYER_ERROR,
@@ -733,8 +739,9 @@ class HanimePlayerController(
             throwable = error,
             FirebaseConstants.PARAM_KERNEL to "ExoPlayer",
             FirebaseConstants.PARAM_QUALITY to (qualityLinks.getOrNull(_uiState.value.currentQualityIndex)?.first),
+            FirebaseConstants.PARAM_REASON to failureReason.name,
         )
-        _uiState.update { it.copy(state = PlayerState.ERROR) }
+        _uiState.update { it.copy(state = PlayerState.ERROR, errorReason = failureReason) }
     }
 
     /**
