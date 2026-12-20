@@ -107,6 +107,7 @@ data class PlayerSettings(
     val showPlayedIndicator: Boolean = true,
     val watchedProgressThreshold: Int = 90,
     val autoPlayNext: Boolean = false,
+    val reverseSeriesOrder: Boolean = false,
     val relatedVideoAsTab: Boolean = false,
     val allowPipMode: Boolean = true,
     val allowResumePlayback: Boolean = true,
