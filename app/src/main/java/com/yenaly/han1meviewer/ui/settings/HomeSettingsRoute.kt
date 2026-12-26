@@ -150,22 +150,22 @@ fun SettingsCategoryRouteScreen(
         listOf(
             LauncherItem(
                 name = hanimeAppName,
-                iconRes = R.drawable.ic_launcher_new,
+                iconRes = R.drawable.ic_launcher_preview_new,
                 alias = "com.yenaly.han1meviewer.LauncherAliasDefault",
             ),
             LauncherItem(
                 name = fakeNameCalc,
-                iconRes = R.drawable.ic_launcher_calc,
+                iconRes = R.drawable.ic_launcher_preview_calc,
                 alias = "com.yenaly.han1meviewer.LauncherFakeCalc",
             ),
             LauncherItem(
                 name = fakeNameCornhub,
-                iconRes = R.drawable.ic_launcher_cornhub,
+                iconRes = R.drawable.ic_launcher_preview_cornhub,
                 alias = "com.yenaly.han1meviewer.LauncherFakeCornhub",
             ),
             LauncherItem(
                 name = fakeNameXXT,
-                iconRes = R.drawable.ic_launcher_xxt,
+                iconRes = R.drawable.ic_launcher_preview_xxt,
                 alias = "com.yenaly.han1meviewer.LauncherFakeXxt",
             ),
         )
