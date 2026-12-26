@@ -19,7 +19,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yenaly.han1meviewer.logic.prefs.Preferences
@@ -212,7 +211,7 @@ fun RenderVideoCommentContent(
     videoCode: String,
     viewModel: CommentViewModel,
 ) {
-    val context = LocalContext.current
+    val smallIssueText = stringResource(R.string.there_is_a_small_issue)
     val commentUiState = remember(videoCode) {
         viewModel.getCommentUiState(videoCode)
     }
@@ -299,7 +298,7 @@ fun RenderVideoCommentContent(
                 if (!isAlreadyLogin) return@CommentScreen
                 val replyTargetId = comment.replyTargetIdOrNull
                 if (replyTargetId == null) {
-                    GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
+                    GlobalToasts.show(smallIssueText)
                     return@CommentScreen
                 }
                 viewModel.postReply(replyTargetId, text)
@@ -352,7 +351,7 @@ fun RenderVideoCommentContent(
             onViewMoreReplies = { comment ->
                 val replyTargetId = comment.replyTargetIdOrNull
                 if (replyTargetId == null) {
-                    GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
+                    GlobalToasts.show(smallIssueText)
                     return@CommentScreen
                 }
                 childCommentId = replyTargetId
@@ -362,7 +361,7 @@ fun RenderVideoCommentContent(
             onComposeComment = {
                 viewModel.currentUserId?.let { id ->
                     viewModel.postComment(id, videoCode, VIDEO_COMMENT_PREFIX, it)
-                } ?: GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
+                } ?: GlobalToasts.show(smallIssueText)
             },
             onLoadMore = { viewModel.loadMoreComments() },
             initialFirstVisibleItemIndex = commentUiState.firstVisibleItemIndex,
