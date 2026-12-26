@@ -12,17 +12,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.yenaly.han1meviewer.logic.prefs.HorizontalCardCountConfig
 import com.yenaly.han1meviewer.R
-import com.yenaly.han1meviewer.logic.model.HanimeResolution
-import com.yenaly.han1meviewer.logic.prefs.SearchGridColumnsConfig
 import com.yenaly.han1meviewer.base.AppFontScale
+import com.yenaly.han1meviewer.logic.model.HanimeResolution
+import com.yenaly.han1meviewer.logic.prefs.HorizontalCardCountConfig
+import com.yenaly.han1meviewer.logic.prefs.SearchGridColumnsConfig
 import com.yenaly.han1meviewer.ui.component.dialog.ChoiceDialog
+import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
 import com.yenaly.han1meviewer.ui.component.settings.SettingNavigationItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingSliderItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingSwitchItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingsGroupTitle
-import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
 import com.yenaly.han1meviewer.ui.navigation.settings.SettingsCategory
 import com.yenaly.han1meviewer.ui.settings.model.HomeSettingsUiState
 import com.yenaly.han1meviewer.ui.theme.ThemeColorPreset
@@ -45,9 +45,12 @@ private enum class HomeSettingsChoiceDialog {
 /** 首页外观设置的编辑对话框互斥，可随配置变更保存 */
 @Parcelize
 private sealed interface HomeEditDialog : Parcelable {
-    @Parcelize data object SearchGridColumns : HomeEditDialog
-    @Parcelize data object HorizontalCardCount : HomeEditDialog
-    @Parcelize data object HomeCategory : HomeEditDialog
+    @Parcelize
+    data object SearchGridColumns : HomeEditDialog
+    @Parcelize
+    data object HorizontalCardCount : HomeEditDialog
+    @Parcelize
+    data object HomeCategory : HomeEditDialog
 }
 
 @Composable
@@ -465,7 +468,8 @@ fun HomeSettingsScreen(
             // 网络、下载和关键帧直接展示对应设置页，不再经过重复的聚合页。
             SettingsCategory.Network,
             SettingsCategory.Download,
-            SettingsCategory.Keyframes -> Unit
+            SettingsCategory.Keyframes,
+            SettingsCategory.ContentFilter -> Unit
 
             SettingsCategory.Privacy -> {
                 item { SettingsGroupTitle(stringResource(R.string.privacy)) }
@@ -593,4 +597,3 @@ fun HomeSettingsScreen(
         }
     }
 }
-

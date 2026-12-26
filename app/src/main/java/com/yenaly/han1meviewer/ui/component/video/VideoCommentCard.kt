@@ -1,6 +1,5 @@
 package com.yenaly.han1meviewer.ui.component.video
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.model.VideoComments
+import com.yenaly.han1meviewer.ui.component.filter.KeywordBlockedMask
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.util.text.DisplayTextLocalizer
 
@@ -47,8 +47,8 @@ import com.yenaly.han1meviewer.util.text.DisplayTextLocalizer
  * @param onThumbDown 点踩回调
  * @param onReport 举报回调
  * @param onViewMoreReplies 查看更多回复回调，为 null 时不显示入口
+ * @param isKeywordBlocked 评论内容是否命中关键词屏蔽
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoCommentCard(
     modifier: Modifier = Modifier,
@@ -58,105 +58,113 @@ fun VideoCommentCard(
     onThumbDown: () -> Unit,
     onReport: () -> Unit,
     onViewMoreReplies: (() -> Unit)? = null,
+    isKeywordBlocked: Boolean = false,
 ) {
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(onClick = {}, onLongClick = {}),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        KeywordBlockedMask(
+            blocked = isKeywordBlocked,
+            message = stringResource(R.string.keyword_blocked_comment),
+            modifier = Modifier.fillMaxWidth(),
+            consumeClicks = true,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AsyncImage(
-                    model = comment.avatar,
-                    contentDescription = comment.username,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    AsyncImage(
+                        model = comment.avatar,
+                        contentDescription = comment.username,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = comment.username,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = DisplayTextLocalizer.localizeRelativeTime(comment.date),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    IconButton(onClick = onReport, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_report_24),
+                            contentDescription = stringResource(R.string.report_reason_hint),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                SelectionContainer {
                     Text(
-                        text = comment.username,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = comment.content,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text(
-                        text = DisplayTextLocalizer.localizeRelativeTime(comment.date),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onThumbUp, colors = ButtonDefaults.textButtonColors()) {
+                        Icon(
+                            painter = painterResource(
+                                if (comment.post.likeCommentStatus) {
+                                    R.drawable.ic_baseline_thumb_up_alt_24
+                                } else {
+                                    R.drawable.ic_baseline_thumb_up_off_alt_24
+                                }
+                            ),
+                            contentDescription = null,
+                        )
+                        Text(comment.realLikesCount?.toString().orEmpty())
+                    }
+
+                    TextButton(onClick = onThumbDown, colors = ButtonDefaults.textButtonColors()) {
+                        Icon(
+                            painter = painterResource(
+                                if (comment.post.unlikeCommentStatus) {
+                                    R.drawable.ic_baseline_thumb_down_alt_24
+                                } else {
+                                    R.drawable.ic_baseline_thumb_down_off_alt_24
+                                }
+                            ),
+                            contentDescription = null,
+                        )
+                    }
+
+                    TextButton(onClick = onReply) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_reply_24),
+                            contentDescription = null,
+                        )
+                        Text(stringResource(R.string.reply))
+                    }
                 }
 
-                IconButton(onClick = onReport, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_report_24),
-                        contentDescription = stringResource(R.string.report_reason_hint),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            SelectionContainer {
-                Text(
-                    text = comment.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onThumbUp, colors = ButtonDefaults.textButtonColors()) {
-                    Icon(
-                        painter = painterResource(
-                            if (comment.post.likeCommentStatus) {
-                                R.drawable.ic_baseline_thumb_up_alt_24
-                            } else {
-                                R.drawable.ic_baseline_thumb_up_off_alt_24
-                            }
-                        ),
-                        contentDescription = null,
-                    )
-                    Text(comment.realLikesCount?.toString().orEmpty())
-                }
-
-                TextButton(onClick = onThumbDown, colors = ButtonDefaults.textButtonColors()) {
-                    Icon(
-                        painter = painterResource(
-                            if (comment.post.unlikeCommentStatus) {
-                                R.drawable.ic_baseline_thumb_down_alt_24
-                            } else {
-                                R.drawable.ic_baseline_thumb_down_off_alt_24
-                            }
-                        ),
-                        contentDescription = null,
-                    )
-                }
-
-                TextButton(onClick = onReply) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_reply_24),
-                        contentDescription = null,
-                    )
-                    Text(stringResource(R.string.reply))
-                }
-            }
-
-            if (comment.hasMoreReplies && onViewMoreReplies != null) {
-                TextButton(onClick = onViewMoreReplies) {
-                    Text(stringResource(R.string.view_more_replies, comment.replyCount ?: 0))
+                if (comment.hasMoreReplies && onViewMoreReplies != null) {
+                    TextButton(onClick = onViewMoreReplies) {
+                        Text(stringResource(R.string.view_more_replies, comment.replyCount ?: 0))
+                    }
                 }
             }
         }

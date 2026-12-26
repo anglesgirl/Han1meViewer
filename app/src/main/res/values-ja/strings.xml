@@ -1227,4 +1227,32 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <plurals name="crash_time_days_ago">
         <item quantity="other">%1$d 日前</item>
     </plurals>
+    <string name="settings_category_content_filter">コンテンツフィルター</string>
+    <string name="settings_category_content_filter_desc">キーワードブロックと表示方法</string>
+    <string name="keyword_filter_enabled_title">キーワードフィルターを有効にする</string>
+    <string name="keyword_filter_enabled_summary">オフにすると何もブロックされません</string>
+    <string name="keyword_filter_hide_title">一致したコンテンツを非表示</string>
+    <string name="keyword_filter_hide_summary">オフ：ぼかしマスク／オン：完全に非表示</string>
+    <string name="keyword_filter_titles_title">タイトルをブロック</string>
+    <string name="keyword_filter_titles_summary">リストと動画詳細のタイトルに適用</string>
+    <string name="keyword_filter_tags_title">タグをブロック</string>
+    <string name="keyword_filter_tags_summary">動画詳細でタグが一致した場合、詳細全体をマスク</string>
+    <string name="keyword_filter_comments_title">コメントをブロック</string>
+    <string name="keyword_filter_comments_summary">コメント内容が一致した場合に適用</string>
+    <string name="keyword_filter_section_title">ブロックするキーワード（%1$d）</string>
+    <string name="keyword_filter_add">キーワードを追加</string>
+    <string name="keyword_filter_add_summary">1行に1つ入力するとすぐに反映されます</string>
+    <string name="keyword_filter_input_label">キーワード</string>
+    <string name="keyword_filter_input_hint">1行に1つ入力</string>
+    <string name="keyword_filter_remove">キーワード「%1$s」を削除</string>
+    <string name="keyword_filter_empty">キーワードはまだありません</string>
+    <string name="keyword_filter_scope_note">キーワードは大文字小文字や簡体字・繁体字の違いを無視して、部分一致で判定します。正規表現は使用できません。ホーム、検索、フォロー、関連動画、動画詳細、コメントに適用されます。</string>
+    <string name="keyword_filter_all_results_blocked">現在の結果はすべてキーワードによりブロックされました</string>
+    <string name="keyword_blocked_title">タイトルがブロック対象のキーワードに一致しました</string>
+    <string name="keyword_blocked_tag">タグがブロック対象のキーワードに一致しました：%1$s</string>
+    <string name="keyword_blocked_tag_separator">、</string>
+    <string name="keyword_blocked_comment">コメントがブロック対象のキーワードに一致しました</string>
+    <string name="keyword_blocked_detail_title">このコンテンツはブロックされています</string>
+    <string name="keyword_blocked_back">前のページに戻る</string>
+    <string name="keyword_blocked_comments_count">%1$d 件のコメントをブロックしました</string>
 </resources>

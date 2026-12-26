@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -67,6 +68,9 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -95,8 +99,10 @@ import com.yenaly.han1meviewer.logic.DatabaseRepo
 import com.yenaly.han1meviewer.logic.entity.HKeyframeEntity
 import com.yenaly.han1meviewer.logic.entity.WatchHistoryEntity
 import com.yenaly.han1meviewer.logic.exception.ParseException
+import com.yenaly.han1meviewer.logic.filter.ContentFilter
 import com.yenaly.han1meviewer.logic.model.HanimeVideo
 import com.yenaly.han1meviewer.logic.model.SearchOption
+import com.yenaly.han1meviewer.logic.prefs.AppDataStore
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.ui.activity.MainActivity
@@ -107,6 +113,8 @@ import com.yenaly.han1meviewer.ui.component.dialog.TextInputDialog
 import com.yenaly.han1meviewer.ui.component.dialog.TextInputField
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.component.feedback.UiEffectHost
+import com.yenaly.han1meviewer.ui.component.filter.BlockedVideoDetailOverlay
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.navigation.VideoRoute
 import com.yenaly.han1meviewer.ui.player.HanimePlayerController
 import com.yenaly.han1meviewer.ui.player.PlayerState
@@ -167,6 +175,7 @@ fun VideoRouteHostScreen(
     val hostUiState by viewModel.videoHostUiStateFlow.collectAsStateWithLifecycle()
     val hanimeVideo by viewModel.hanimeVideoFlow.collectAsStateWithLifecycle()
     val relatedItems = hanimeVideo?.relatedHanimes.orEmpty()
+    val contentFilter = rememberContentFilter()
 
     val genres by produceState(
         initialValue = emptyList(),
@@ -234,6 +243,7 @@ fun VideoRouteHostScreen(
 
     /** 是否全屏。 */
     var isFullscreen by remember { mutableStateOf(false) }
+
     /** 是否处于 PiP。 */
     val isInPipMode = hostUiState.isInPipMode
 
@@ -481,7 +491,12 @@ fun VideoRouteHostScreen(
             }
 
             override fun enterPipMode() {
-                activity.enterPictureInPictureMode(buildPipParams(includeSourceHint = true, eligible = true))
+                activity.enterPictureInPictureMode(
+                    buildPipParams(
+                        includeSourceHint = true,
+                        eligible = true
+                    )
+                )
             }
 
             override fun onPipModeChanged(isInPip: Boolean) {
@@ -538,6 +553,12 @@ fun VideoRouteHostScreen(
 
                     is PageState.Success -> {
                         videoTitle = state.info.title
+                        val keywordFilter = ContentFilter.from(
+                            AppDataStore.settings.snapshot.contentFilter
+                        )
+                        val blockedByKeyword = keywordFilter.matchesTitle(state.info.title) ||
+                                keywordFilter.matchesTitle(state.info.chineseTitle) ||
+                                keywordFilter.matchesTags(state.info.tags)
                         val history = DatabaseRepo.WatchHistory.findBy(route.videoCode)
                         controller.setMedia(
                             title = state.info.title,
@@ -545,9 +566,10 @@ fun VideoRouteHostScreen(
                             savedProgressMs = history?.progress ?: 0L,
                             posterUrl = state.info.coverUrl,
                         )
-                        if (!fromDownload) {
+                        if (!fromDownload && !blockedByKeyword) {
                             // 标签 / 类型 / 作者 / 时长随观看记录落库，供年度总结统计「年度标签」等
-                            val version = state.info.currentVersion ?: state.info.versions.firstOrNull()
+                            val version =
+                                state.info.currentVersion ?: state.info.versions.firstOrNull()
                             viewModel.insertWatchHistory(
                                 WatchHistoryEntity(
                                     state.info.coverUrl,
@@ -564,11 +586,12 @@ fun VideoRouteHostScreen(
                         }
                         // 自动播放：播放列表「下一集」必播；普通进入详情页由设置决定。
                         // 被覆盖的页面不自动播放（与预加载同理，避免其内核抢占全局 mpv）。
-                        val autoPlay = route.autoPlay ||
+                        val autoPlay = !blockedByKeyword && (route.autoPlay ||
                                 (Preferences.autoPlayOnEnter && currentIsBackStackTop)
+                                )
                         if (autoPlay) {
                             controller.startVideo()
-                        } else if (currentIsBackStackTop) {
+                        } else if (currentIsBackStackTop && !blockedByKeyword) {
                             // URL 就绪即预加载：预缓冲 + 回填时长，点播放秒开
                             controller.preload()
                         }
@@ -814,234 +837,303 @@ fun VideoRouteHostScreen(
     /** 折叠展开状态持久化（跨越阈值时才上报）。 */
     var lastReportedExpanded by remember { mutableStateOf(true) }
 
+    val detailBlockedTagMatches = remember(hanimeVideo, contentFilter) {
+        hanimeVideo?.let { contentFilter.matchingTags(it.tags) }.orEmpty()
+    }
+    val detailBlockedMessageRes = remember(hanimeVideo, contentFilter, detailBlockedTagMatches) {
+        hanimeVideo?.let { video ->
+            when {
+                contentFilter.matchesTitle(video.title) ||
+                        contentFilter.matchesTitle(video.chineseTitle) -> R.string.keyword_blocked_title
+
+                detailBlockedTagMatches.isNotEmpty() -> R.string.keyword_blocked_tag
+                else -> null
+            }
+        }
+    }
+    LaunchedEffect(detailBlockedMessageRes, controller) {
+        if (detailBlockedMessageRes != null) {
+            if (isFullscreen) exitFullscreen()
+            controller.pause()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        when {
-            // PiP：仅保留视频画面，无控件
-            isInPipMode -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black),
-                ) {
-                    playerSurface(Modifier.fillMaxSize(), null)
-                }
-            }
-
-            // 手机/竖屏：折叠头部 + tabs（让出状态栏高度，对齐旧版 shell 的 fitsSystemWindows）
-            !showSplitLayout -> {
-                WindowedVideoHeader(
-                    videoRatio = videoRatio,
-                    playbackLocksHeader = playbackLocksHeader,
-                    initialCollapsed = !viewModel.isAppBarExpanded,
-                    onCollapseRatioChange = { ratio ->
-                        val expanded = ratio < 0.5f
-                        if (expanded != lastReportedExpanded) {
-                            lastReportedExpanded = expanded
-                            viewModel.setAppBarExpanded(expanded)
-                        }
-                    },
-                    headerContent = { maxRenderSize ->
-                        if (showFullscreenOverlay) {
-                            // 播放器已移至全屏覆盖层（含切换动画期间），占位避免高度塌陷
-                            Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (detailBlockedMessageRes != null) {
+                        if (contentFilter.hideBlocked) {
+                            Modifier.clearAndSetSemantics { }
                         } else {
-                            PlayerSlot(Modifier.fillMaxSize(), fullscreen = false, maxRenderSize = maxRenderSize)
+                            Modifier
+                                .blur(16.dp)
+                                .clearAndSetSemantics { }
                         }
-                    },
-                    content = {
-                        VideoTabsHost(
-                            activity = activity,
-                            videoCode = route.videoCode,
-                            localUri = route.localUri,
-                            videoState = viewModel.hanimeVideoStateFlow.collectAsStateWithLifecycle().value,
-                            viewModel = viewModel,
-                            commentViewModel = commentViewModel,
-                            fromDownload = fromDownload,
-                            pendingDownloadPrompt = pendingDownloadPrompt,
-                            actions = actions,
-                            stringLongPressShare = stringLongPressShare,
-                            pageHost = pageHost,
-                            onCheckedQualityChange = { checkedQuality = it },
-                            onPendingDownloadPromptChange = { pendingDownloadPrompt = it },
-                            onDownloadPermissionDialogRequest = { dialog = HostDialog.DownloadPermission },
-                        )
-                    },
+                    } else {
+                        Modifier
+                    }
                 )
-            }
+        ) {
+            when {
+                // PiP：仅保留视频画面，无控件
+                isInPipMode -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black),
+                    ) {
+                        playerSurface(Modifier.fillMaxSize(), null)
+                    }
+                }
 
-            // 平板横屏分栏
-            else -> {
-                val indicatorWidth = 28.dp
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding(),
-                ) {
-                    val sideWidth by animateDpAsState(
-                        targetValue = if (isSidePaneCollapsed) indicatorWidth else maxWidth * 0.38f,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "sideTabsWidth",
-                    )
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        if (relatedAsTab) {
-                            // 左栏仅播放器，垂直居中
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .background(Color.Black),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (showFullscreenOverlay) {
-                                    Box(modifier = Modifier.fillMaxWidth())
-                                } else {
-                                    PlayerSlot(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (videoRatio > 0f) {
-                                                    Modifier.aspectRatio(
-                                                        videoRatio,
-                                                        matchHeightConstraintsFirst = videoRatio < 1f,
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                }
-                                            ),
-                                        fullscreen = false,
-                                    )
-                                }
+                // 手机/竖屏：折叠头部 + tabs（让出状态栏高度，对齐旧版 shell 的 fitsSystemWindows）
+                !showSplitLayout -> {
+                    WindowedVideoHeader(
+                        videoRatio = videoRatio,
+                        playbackLocksHeader = playbackLocksHeader,
+                        initialCollapsed = !viewModel.isAppBarExpanded,
+                        onCollapseRatioChange = { ratio ->
+                            val expanded = ratio < 0.5f
+                            if (expanded != lastReportedExpanded) {
+                                lastReportedExpanded = expanded
+                                viewModel.setAppBarExpanded(expanded)
                             }
-                        } else {
-                            // 左栏：播放器（可折叠头部）+ 相关影片列表——暂停时与手机
-                            // 折叠布局的横屏视频一致：上滑先折叠播放器，播放中锁定展开
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            ) {
-                                // 展开态高度：宽按比例、不超过面板高的 65%；
-                                // 比例未知时用 16:9 占位——否则未起播或竖屏视频
-                                // 会把播放器撑满面板，相关影片被挤出屏幕无法滚动
-                                val playerRatio = videoRatio.takeIf { it > 0f } ?: (16f / 9f)
-                                val expandedPlayerHeightPx = with(LocalDensity.current) {
-                                    minOf(maxWidth / playerRatio, maxHeight * 0.65f).roundToPx()
-                                }
-                                VideoCollapsingHeader(
-                                    headerHeightPx = expandedPlayerHeightPx,
-                                    scrollEnabled = !playbackLocksHeader,
-                                    initialCollapsed = !viewModel.isAppBarExpanded,
-                                    onCollapseRatioChange = { ratio ->
-                                        val expanded = ratio < 0.5f
-                                        if (expanded != lastReportedExpanded) {
-                                            lastReportedExpanded = expanded
-                                            viewModel.setAppBarExpanded(expanded)
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                    headerContent = {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(Color.Black),
-                                        ) {
-                                            if (showFullscreenOverlay) {
-                                                // 播放器已移至全屏覆盖层（含切换动画期间），占位避免高度塌陷
-                                                Box(modifier = Modifier.fillMaxSize())
-                                            } else {
-                                                PlayerSlot(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    fullscreen = false,
-                                                )
-                                            }
-                                        }
-                                    },
-                                    content = {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState()),
-                                        ) {
-                                            if (relatedItems.isNotEmpty()) {
-                                                RelatedVideosSection(
-                                                    videos = relatedItems,
-                                                    onOpenVideo = { item ->
-                                                        activity.navigateToVideoDetail(item.videoCode)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    },
+                        },
+                        headerContent = { maxRenderSize ->
+                            if (showFullscreenOverlay) {
+                                // 播放器已移至全屏覆盖层（含切换动画期间），占位避免高度塌陷
+                                Box(modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black))
+                            } else {
+                                PlayerSlot(
+                                    Modifier.fillMaxSize(),
+                                    fullscreen = false,
+                                    maxRenderSize = maxRenderSize
                                 )
                             }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .width(sideWidth)
-                                .fillMaxHeight(),
-                        ) {
-                            RelatedCollapseIndicator(
-                                collapsed = isSidePaneCollapsed,
-                                onClick = { isSidePaneCollapsed = !isSidePaneCollapsed },
-                                modifier = Modifier
-                                    .width(indicatorWidth)
-                                    .fillMaxHeight(),
+                        },
+                        content = {
+                            VideoTabsHost(
+                                activity = activity,
+                                videoCode = route.videoCode,
+                                localUri = route.localUri,
+                                videoState = viewModel.hanimeVideoStateFlow.collectAsStateWithLifecycle().value,
+                                viewModel = viewModel,
+                                commentViewModel = commentViewModel,
+                                fromDownload = fromDownload,
+                                pendingDownloadPrompt = pendingDownloadPrompt,
+                                actions = actions,
+                                stringLongPressShare = stringLongPressShare,
+                                pageHost = pageHost,
+                                onCheckedQualityChange = { checkedQuality = it },
+                                onPendingDownloadPromptChange = { pendingDownloadPrompt = it },
+                                onDownloadPermissionDialogRequest = {
+                                    dialog = HostDialog.DownloadPermission
+                                },
                             )
-                            if (!isSidePaneCollapsed) {
-                                VideoTabsHost(
-                                    activity = activity,
-                                    videoCode = route.videoCode,
-                                    localUri = route.localUri,
-                                    videoState = viewModel.hanimeVideoStateFlow.collectAsStateWithLifecycle().value,
-                                    viewModel = viewModel,
-                                    commentViewModel = commentViewModel,
-                                    fromDownload = fromDownload,
-                                    pendingDownloadPrompt = pendingDownloadPrompt,
-                                    actions = actions,
-                                    stringLongPressShare = stringLongPressShare,
-                                    pageHost = pageHost,
+                        },
+                    )
+                }
+
+                // 平板横屏分栏
+                else -> {
+                    val indicatorWidth = 28.dp
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                    ) {
+                        val sideWidth by animateDpAsState(
+                            targetValue = if (isSidePaneCollapsed) indicatorWidth else maxWidth * 0.38f,
+                            animationSpec = tween(durationMillis = 300),
+                            label = "sideTabsWidth",
+                        )
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            if (relatedAsTab) {
+                                // 左栏仅播放器，垂直居中
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (showFullscreenOverlay) {
+                                        Box(modifier = Modifier.fillMaxWidth())
+                                    } else {
+                                        PlayerSlot(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (videoRatio > 0f) {
+                                                        Modifier.aspectRatio(
+                                                            videoRatio,
+                                                            matchHeightConstraintsFirst = videoRatio < 1f,
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                ),
+                                            fullscreen = false,
+                                        )
+                                    }
+                                }
+                            } else {
+                                // 左栏：播放器（可折叠头部）+ 相关影片列表——暂停时与手机
+                                // 折叠布局的横屏视频一致：上滑先折叠播放器，播放中锁定展开
+                                BoxWithConstraints(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(),
-                                    onCheckedQualityChange = { checkedQuality = it },
-                                    onPendingDownloadPromptChange = { pendingDownloadPrompt = it },
-                                    onDownloadPermissionDialogRequest = { dialog = HostDialog.DownloadPermission },
+                                ) {
+                                    // 展开态高度：宽按比例、不超过面板高的 65%；
+                                    // 比例未知时用 16:9 占位——否则未起播或竖屏视频
+                                    // 会把播放器撑满面板，相关影片被挤出屏幕无法滚动
+                                    val playerRatio = videoRatio.takeIf { it > 0f } ?: (16f / 9f)
+                                    val expandedPlayerHeightPx = with(LocalDensity.current) {
+                                        minOf(maxWidth / playerRatio, maxHeight * 0.65f).roundToPx()
+                                    }
+                                    VideoCollapsingHeader(
+                                        headerHeightPx = expandedPlayerHeightPx,
+                                        scrollEnabled = !playbackLocksHeader,
+                                        initialCollapsed = !viewModel.isAppBarExpanded,
+                                        onCollapseRatioChange = { ratio ->
+                                            val expanded = ratio < 0.5f
+                                            if (expanded != lastReportedExpanded) {
+                                                lastReportedExpanded = expanded
+                                                viewModel.setAppBarExpanded(expanded)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                        headerContent = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black),
+                                            ) {
+                                                if (showFullscreenOverlay) {
+                                                    // 播放器已移至全屏覆盖层（含切换动画期间），占位避免高度塌陷
+                                                    Box(modifier = Modifier.fillMaxSize())
+                                                } else {
+                                                    PlayerSlot(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        fullscreen = false,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        content = {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .verticalScroll(rememberScrollState()),
+                                            ) {
+                                                if (relatedItems.isNotEmpty()) {
+                                                    RelatedVideosSection(
+                                                        videos = relatedItems,
+                                                        onOpenVideo = { item ->
+                                                            activity.navigateToVideoDetail(item.videoCode)
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .width(sideWidth)
+                                    .fillMaxHeight(),
+                            ) {
+                                RelatedCollapseIndicator(
+                                    collapsed = isSidePaneCollapsed,
+                                    onClick = { isSidePaneCollapsed = !isSidePaneCollapsed },
+                                    modifier = Modifier
+                                        .width(indicatorWidth)
+                                        .fillMaxHeight(),
                                 )
+                                if (!isSidePaneCollapsed) {
+                                    VideoTabsHost(
+                                        activity = activity,
+                                        videoCode = route.videoCode,
+                                        localUri = route.localUri,
+                                        videoState = viewModel.hanimeVideoStateFlow.collectAsStateWithLifecycle().value,
+                                        viewModel = viewModel,
+                                        commentViewModel = commentViewModel,
+                                        fromDownload = fromDownload,
+                                        pendingDownloadPrompt = pendingDownloadPrompt,
+                                        actions = actions,
+                                        stringLongPressShare = stringLongPressShare,
+                                        pageHost = pageHost,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                        onCheckedQualityChange = { checkedQuality = it },
+                                        onPendingDownloadPromptChange = {
+                                            pendingDownloadPrompt = it
+                                        },
+                                        onDownloadPermissionDialogRequest = {
+                                            dialog = HostDialog.DownloadPermission
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            // 全屏覆盖层（后声明，天然覆盖其它内容）。
+            // 过渡：从小窗矩形扩展到全屏（退出反向收缩），进度仅在 draw 阶段读取；
+            // 若记录的小窗外框不在当前屏内
+            // （如全屏同时发生了旋转）则退化为纯淡入淡出。
+            if (showFullscreenOverlay) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = fullscreenAnim.value
+                            val b = playerWindowBounds
+                            val rectValid = b.width > 0 && b.height > 0 &&
+                                    b.right <= size.width && b.bottom <= size.height
+                            val sx0 = if (rectValid) b.width / size.width else 1f
+                            val sy0 = if (rectValid) b.height / size.height else 1f
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = lerp(sx0, 1f, p)
+                            scaleY = lerp(sy0, 1f, p)
+                            translationX = if (rectValid) lerp(b.left, 0f, p) else 0f
+                            translationY = if (rectValid) lerp(b.top, 0f, p) else 0f
+                            // 快速淡入（前 1/4 达到不透明），退出时接近收完才淡出，
+                            // 与黑色占位衔接避免闪烁
+                            alpha = (p * 4f).coerceIn(0f, 1f)
+                        }
+                        .background(Color.Black),
+                ) {
+                    PlayerSlot(modifier = Modifier.fillMaxSize(), fullscreen = true)
                 }
             }
         }
 
-        // 全屏覆盖层（后声明，天然覆盖其它内容）。
-        // 过渡：从小窗矩形扩展到全屏（退出反向收缩），进度仅在 draw 阶段读取；
-        // 若记录的小窗外框不在当前屏内
-        // （如全屏同时发生了旋转）则退化为纯淡入淡出。
-        if (showFullscreenOverlay) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = fullscreenAnim.value
-                        val b = playerWindowBounds
-                        val rectValid = b.width > 0 && b.height > 0 &&
-                                b.right <= size.width && b.bottom <= size.height
-                        val sx0 = if (rectValid) b.width / size.width else 1f
-                        val sy0 = if (rectValid) b.height / size.height else 1f
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = lerp(sx0, 1f, p)
-                        scaleY = lerp(sy0, 1f, p)
-                        translationX = if (rectValid) lerp(b.left, 0f, p) else 0f
-                        translationY = if (rectValid) lerp(b.top, 0f, p) else 0f
-                        // 快速淡入（前 1/4 达到不透明），退出时接近收完才淡出，
-                        // 与黑色占位衔接避免闪烁
-                        alpha = (p * 4f).coerceIn(0f, 1f)
-                    }
-                    .background(Color.Black),
-            ) {
-                PlayerSlot(modifier = Modifier.fillMaxSize(), fullscreen = true)
+        if (detailBlockedMessageRes != null) {
+            val blockedReason = if (detailBlockedMessageRes == R.string.keyword_blocked_tag) {
+                stringResource(
+                    detailBlockedMessageRes,
+                    detailBlockedTagMatches.joinToString(
+                        separator = stringResource(R.string.keyword_blocked_tag_separator)
+                    ),
+                )
+            } else {
+                stringResource(detailBlockedMessageRes)
             }
+            BlockedVideoDetailOverlay(
+                reason = blockedReason,
+                blurred = !contentFilter.hideBlocked,
+                onBack = { activity.onBackPressedDispatcher.onBackPressed() },
+            )
         }
     }
 
@@ -1180,10 +1272,14 @@ private fun WindowedVideoHeader(
         val collapsedHeight = if (pinPortraitVideo) minOf(compactHeight, expandedHeight) else 0.dp
 
         // 首次读到视频比例时平滑调整上下限；窗口改变时直接使用新尺寸，拖动仍由头部逐帧测量。
-        val (expandedPx, collapsedPx) = key(constraints, density.density, orientation) {
+        val [expandedPx, collapsedPx] = key(constraints, density.density, orientation) {
             val spec = tween<Dp>(durationMillis = 180)
             val expanded by animateDpAsState(expandedHeight, spec, label = "expandedPlayerHeight")
-            val collapsed by animateDpAsState(collapsedHeight, spec, label = "collapsedPlayerHeight")
+            val collapsed by animateDpAsState(
+                collapsedHeight,
+                spec,
+                label = "collapsedPlayerHeight"
+            )
             with(density) { expanded.roundToPx() to collapsed.roundToPx() }
         }
         VideoCollapsingHeader(
@@ -1225,53 +1321,53 @@ private fun VideoTabsHost(
     val scope = rememberCoroutineScope()
     Box(modifier = modifier) {
         VideoRouteContent(
-        videoCode = videoCode,
-        videoState = videoState,
-        videoViewModel = viewModel,
-        commentViewModel = commentViewModel,
-        fromDownload = fromDownload,
-        pendingDownloadPrompt = pendingDownloadPrompt,
-        onPendingDownloadPromptChange = onPendingDownloadPromptChange,
-        onRetry = { viewModel.getHanimeVideo(videoCode, localUri) },
-        onOpenVideo = { item -> activity.navigateToVideoDetail(item.videoCode) },
-        onOpenArtist = actions::openArtistSearch,
-        onNavigateToSearch = actions::openTagSearch,
-        onToggleSubscribe = actions::toggleArtistSubscription,
-        onToggleFavorite = actions::toggleFavorite,
-        onRateVideo = actions::rateVideo,
-        onManageMyList = actions::updateMyListSelection,
-        onQuickCheckIn = { record -> viewModel.quickCheckIn(videoCode, record) },
-        onPrepareDownload = { quality, video ->
-            onCheckedQualityChange(quality)
-            video?.let(actions::startDownloadFlow)
-        },
-        onConfirmDownloadPrompt = { video, autoGroupName ->
-            video?.let {
-                actions.confirmPendingDownload(it, pendingDownloadPrompt, autoGroupName)
-            }
-        },
-        onRequestOpenOfficialDownloadPage = actions::openOfficialDownloadPage,
-        onRequestOpenDownloadPermissionSettings = onDownloadPermissionDialogRequest,
-        onOpenWebPage = actions::openVideoWebPage,
-        onOpenExternalPlayer = actions::openVideoInExternalPlayer,
-        onOpenOriginalComic = actions::openOriginalComic,
-        onOpenShare = { content, title ->
-            ShareCompat.IntentBuilder(activity)
-                .setType("text/plain")
-                .setText(content)
-                .setChooserTitle(title)
-                .startChooser()
-        },
-        onCopyText = {
-            it.copyToClipboard()
-            GlobalToasts.show(
-                activity.getString(R.string.copy_to_clipboard),
-                level = GlobalToasts.ToastLevel.INFO,
-            )
-        },
-        onIntroductionLinkClick = actions::openIntroductionLink,
-        stringLongPressShare = stringLongPressShare,
-        pageHost = pageHost,
+            videoCode = videoCode,
+            videoState = videoState,
+            videoViewModel = viewModel,
+            commentViewModel = commentViewModel,
+            fromDownload = fromDownload,
+            pendingDownloadPrompt = pendingDownloadPrompt,
+            onPendingDownloadPromptChange = onPendingDownloadPromptChange,
+            onRetry = { viewModel.getHanimeVideo(videoCode, localUri) },
+            onOpenVideo = { item -> activity.navigateToVideoDetail(item.videoCode) },
+            onOpenArtist = actions::openArtistSearch,
+            onNavigateToSearch = actions::openTagSearch,
+            onToggleSubscribe = actions::toggleArtistSubscription,
+            onToggleFavorite = actions::toggleFavorite,
+            onRateVideo = actions::rateVideo,
+            onManageMyList = actions::updateMyListSelection,
+            onQuickCheckIn = { record -> viewModel.quickCheckIn(videoCode, record) },
+            onPrepareDownload = { quality, video ->
+                onCheckedQualityChange(quality)
+                video?.let(actions::startDownloadFlow)
+            },
+            onConfirmDownloadPrompt = { video, autoGroupName ->
+                video?.let {
+                    actions.confirmPendingDownload(it, pendingDownloadPrompt, autoGroupName)
+                }
+            },
+            onRequestOpenOfficialDownloadPage = actions::openOfficialDownloadPage,
+            onRequestOpenDownloadPermissionSettings = onDownloadPermissionDialogRequest,
+            onOpenWebPage = actions::openVideoWebPage,
+            onOpenExternalPlayer = actions::openVideoInExternalPlayer,
+            onOpenOriginalComic = actions::openOriginalComic,
+            onOpenShare = { content, title ->
+                ShareCompat.IntentBuilder(activity)
+                    .setType("text/plain")
+                    .setText(content)
+                    .setChooserTitle(title)
+                    .startChooser()
+            },
+            onCopyText = {
+                it.copyToClipboard()
+                GlobalToasts.show(
+                    activity.getString(R.string.copy_to_clipboard),
+                    level = GlobalToasts.ToastLevel.INFO,
+                )
+            },
+            onIntroductionLinkClick = actions::openIntroductionLink,
+            stringLongPressShare = stringLongPressShare,
+            pageHost = pageHost,
         )
     }
 }

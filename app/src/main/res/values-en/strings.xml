@@ -1235,4 +1235,32 @@ Recommendations are as follows:\n
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
+    <string name="settings_category_content_filter">Content Filter</string>
+    <string name="settings_category_content_filter_desc">Keyword blocking and display behavior</string>
+    <string name="keyword_filter_enabled_title">Enable Keyword Filter</string>
+    <string name="keyword_filter_enabled_summary">When off, no content is blocked</string>
+    <string name="keyword_filter_hide_title">Hide Matched Content</string>
+    <string name="keyword_filter_hide_summary">Off: use a blur mask. On: hide matched content completely.</string>
+    <string name="keyword_filter_titles_title">Block Titles</string>
+    <string name="keyword_filter_titles_summary">Apply to titles in lists and video details</string>
+    <string name="keyword_filter_tags_title">Block Tags</string>
+    <string name="keyword_filter_tags_summary">Mask the entire video detail when a tag matches</string>
+    <string name="keyword_filter_comments_title">Block Comments</string>
+    <string name="keyword_filter_comments_summary">Apply to matching comment content</string>
+    <string name="keyword_filter_section_title">Blocked Keywords (%1$d)</string>
+    <string name="keyword_filter_add">Add Keywords</string>
+    <string name="keyword_filter_add_summary">One keyword per line, effective immediately</string>
+    <string name="keyword_filter_input_label">Keywords</string>
+    <string name="keyword_filter_input_hint">One keyword per line</string>
+    <string name="keyword_filter_remove">Remove keyword “%1$s”</string>
+    <string name="keyword_filter_empty">No keywords yet</string>
+    <string name="keyword_filter_scope_note">Keywords are matched literally, ignoring case and simplified or traditional Chinese variants. Regular expressions are not supported. Applies to Home, Search, Subscriptions, related videos, video details, and comments.</string>
+    <string name="keyword_filter_all_results_blocked">All current results were blocked by keywords</string>
+    <string name="keyword_blocked_title">Title matched a blocked keyword</string>
+    <string name="keyword_blocked_tag">Tag matched a blocked keyword: %1$s</string>
+    <string name="keyword_blocked_tag_separator">, </string>
+    <string name="keyword_blocked_comment">Comment matched a blocked keyword</string>
+    <string name="keyword_blocked_detail_title">Content blocked</string>
+    <string name="keyword_blocked_back">Back</string>
+    <string name="keyword_blocked_comments_count">%1$d comments blocked</string>
 </resources>

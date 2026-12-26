@@ -26,14 +26,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.R
-import com.yenaly.han1meviewer.ui.component.list.AutoScrollEffect
+import com.yenaly.han1meviewer.ui.component.filter.KeywordBlockedMask
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.component.layout.PageIndicator
+import com.yenaly.han1meviewer.ui.component.list.AutoScrollEffect
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.ui.component.preview.fakeHeroItems
 import com.yenaly.han1meviewer.ui.component.video.RetryableImage
@@ -61,6 +64,7 @@ fun BannerCarousel(
 ) {
     if (items.isEmpty()) return
 
+    val contentFilter = rememberContentFilter()
     AutoScrollEffect(pagerState = pagerState, pageCount = items.size)
 
     Column(modifier = modifier) {
@@ -68,7 +72,9 @@ fun BannerCarousel(
             modifier = Modifier
                 .then(
                     if (size != null) Modifier.size(size)
-                    else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    else Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
                 )
                 .clip(RoundedCornerShape(12.dp))
         ) {
@@ -80,55 +86,61 @@ fun BannerCarousel(
                 beyondViewportPageCount = 1
             ) { page ->
                 val item = items[page.coerceIn(items.indices)]
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable { onItemClick(item.videoCode) }
+                KeywordBlockedMask(
+                    blocked = contentFilter.matchesTitle(item.title),
+                    message = stringResource(R.string.keyword_blocked_title),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    RetryableImage(
-                        model = item.imageUrl,
-                        contentDescription = item.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        placeholder = painterResource(R.drawable.h_chan_loading),
-                        error = painterResource(R.drawable.h_chan_load_failed)
-                    )
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(120.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.7f)
+                            .fillMaxSize()
+                            .clickable { onItemClick(item.videoCode) }
+                    ) {
+                        RetryableImage(
+                            model = item.imageUrl,
+                            contentDescription = item.title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            placeholder = painterResource(R.drawable.h_chan_loading),
+                            error = painterResource(R.drawable.h_chan_load_failed)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.7f)
+                                        )
                                     )
                                 )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
                         )
-                        item.subtitle?.let { desc ->
-                            Spacer(Modifier.height(4.dp))
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(16.dp)
+                        ) {
                             Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.8f),
+                                text = item.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            item.subtitle?.let { desc ->
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

@@ -1232,4 +1232,32 @@
     <plurals name="crash_time_days_ago">
         <item quantity="other">%1$d 天前</item>
     </plurals>
+    <string name="settings_category_content_filter">内容过滤</string>
+    <string name="settings_category_content_filter_desc">关键词屏蔽与显示方式</string>
+    <string name="keyword_filter_enabled_title">启用关键词屏蔽</string>
+    <string name="keyword_filter_enabled_summary">关闭后暂时不屏蔽任何内容</string>
+    <string name="keyword_filter_hide_title">直接隐藏命中内容</string>
+    <string name="keyword_filter_hide_summary">关闭时使用模糊遮罩；开启后直接隐藏</string>
+    <string name="keyword_filter_titles_title">屏蔽标题</string>
+    <string name="keyword_filter_titles_summary">列表和详情页的标题命中时处理</string>
+    <string name="keyword_filter_tags_title">屏蔽标签</string>
+    <string name="keyword_filter_tags_summary">视频详情页的标签命中时遮罩整个详情</string>
+    <string name="keyword_filter_comments_title">屏蔽评论</string>
+    <string name="keyword_filter_comments_summary">评论内容命中时按上方方式处理</string>
+    <string name="keyword_filter_section_title">屏蔽关键词（%1$d）</string>
+    <string name="keyword_filter_add">添加关键词</string>
+    <string name="keyword_filter_add_summary">每行一个关键词，保存后立即生效</string>
+    <string name="keyword_filter_input_label">关键词</string>
+    <string name="keyword_filter_input_hint">每行一个关键词</string>
+    <string name="keyword_filter_remove">删除关键词「%1$s」</string>
+    <string name="keyword_filter_empty">还没有关键词</string>
+    <string name="keyword_filter_scope_note">关键词按字面匹配，忽略大小写和简繁差异，不使用正则。作用于首页、搜索、订阅、相关推荐，以及视频详情和评论。</string>
+    <string name="keyword_filter_all_results_blocked">当前结果已全部被关键词屏蔽</string>
+    <string name="keyword_blocked_title">标题命中屏蔽关键词</string>
+    <string name="keyword_blocked_tag">标签命中屏蔽关键词：%1$s</string>
+    <string name="keyword_blocked_tag_separator">、</string>
+    <string name="keyword_blocked_comment">评论命中屏蔽关键词</string>
+    <string name="keyword_blocked_detail_title">已屏蔽此内容</string>
+    <string name="keyword_blocked_back">返回上一页</string>
+    <string name="keyword_blocked_comments_count">已屏蔽 %1$d 条评论</string>
 </resources>

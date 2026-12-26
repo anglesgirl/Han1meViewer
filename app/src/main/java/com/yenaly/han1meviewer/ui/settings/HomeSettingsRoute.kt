@@ -108,6 +108,11 @@ fun SettingsCategoryRouteScreen(
             return
         }
 
+        SettingsCategory.ContentFilter -> {
+            ContentFilterSettingsRouteScreen()
+            return
+        }
+
         else -> Unit
     }
 
@@ -443,7 +448,8 @@ private fun buildHomeSettingsUiState(
     val home = settings.home
     val misc = settings.misc
     val update = settings.update
-    val currentItem = launcherItems.find { it.alias == misc.fakeLauncherIcon } ?: launcherItems.first()
+    val currentItem =
+        launcherItems.find { it.alias == misc.fakeLauncherIcon } ?: launcherItems.first()
     val videoLanguageLabel = when (player.videoLanguage) {
         "zht" -> context.getString(R.string.traditional_chinese)
         "zhs" -> context.getString(R.string.simplified_chinese)

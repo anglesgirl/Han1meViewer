@@ -91,6 +91,7 @@ import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.entity.CheckInRecordEntity
 import com.yenaly.han1meviewer.logic.entity.CheckInType
 import com.yenaly.han1meviewer.logic.entity.download.DownloadGroupEntity
+import com.yenaly.han1meviewer.logic.filter.applyKeywordDisplayFilter
 import com.yenaly.han1meviewer.logic.model.HanimeInfo
 import com.yenaly.han1meviewer.logic.model.HanimeResolution
 import com.yenaly.han1meviewer.logic.model.HanimeVideo
@@ -105,6 +106,7 @@ import com.yenaly.han1meviewer.ui.component.dialog.PermissionSettingsDialog
 import com.yenaly.han1meviewer.ui.component.dialog.TextInputDialog
 import com.yenaly.han1meviewer.ui.component.dialog.TextInputField
 import com.yenaly.han1meviewer.ui.component.dialog.TripleButtonDialog
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.component.layout.BottomSheetHandler
 import com.yenaly.han1meviewer.ui.component.list.forwardPlaceholderScroll
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
@@ -433,7 +435,7 @@ private fun VideoIntroductionContent(
     LaunchedEffect(listState) {
         snapshotFlow {
             listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.distinctUntilChanged().collect { (index, offset) ->
+        }.distinctUntilChanged().collect { [index, offset] ->
             onIntroductionScrollChange(index, offset)
         }
     }
@@ -547,7 +549,7 @@ private fun DownloadQualityDialog(
         message = null,
         confirmText = null,
         dismissText = stringResource(R.string.cancel),
-        onConfirm = {  },
+        onConfirm = { },
         onDismiss = { onDismiss() },
         cancelable = true,
         content = {
@@ -742,7 +744,7 @@ private fun DownloadConfirmDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-    
+
                                 existingGroup != null -> DownloadGroupTargetHint(
                                     icon = Icons.Outlined.FolderOpen,
                                     text = stringResource(
@@ -751,7 +753,7 @@ private fun DownloadConfirmDialog(
                                     ),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
-    
+
                                 else -> DownloadGroupTargetHint(
                                     icon = Icons.Outlined.CreateNewFolder,
                                     text = stringResource(
@@ -901,7 +903,7 @@ private fun <T> DownloadGroupOptionRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (text, value) ->
+            options.forEach { [text, value] ->
                 FilterChip(
                     selected = selected == value,
                     onClick = { onSelect(value) },
@@ -1611,7 +1613,7 @@ private fun PlaylistSection(
     onShowAllPlaylist: (() -> Unit)?,
     onPlaylistScrollChange: (Int) -> Unit,
 ) {
-    val (_, itemsToShow) = rememberCardResponsiveWidth()
+    val [_, itemsToShow] = rememberCardResponsiveWidth()
     val videos = playlist.video
     val playingIndex = videos.indexOfFirst { it.isPlaying }
     val visibleItemCount = itemsToShow.toInt().coerceAtLeast(1)
@@ -1639,7 +1641,7 @@ private fun PlaylistSection(
             actionText = if (onShowAllPlaylist != null) stringResource(R.string.more) else null,
             onActionClick = onShowAllPlaylist,
         )
-        val (cardWidth, _) = rememberCardResponsiveWidth()
+        val [cardWidth, _] = rememberCardResponsiveWidth()
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1664,13 +1666,18 @@ internal fun RelatedVideosSection(
     videos: List<HanimeInfo>,
     onOpenVideo: (HanimeInfo) -> Unit,
 ) {
+    val contentFilter = rememberContentFilter()
+    val visibleVideos = remember(videos, contentFilter) {
+        videos.applyKeywordDisplayFilter(contentFilter)
+    }
+    if (visibleVideos.isEmpty()) return
     Column(
         verticalArrangement = Arrangement.spacedBy(SpacingNormal),
     ) {
         SectionHeader(title = stringResource(R.string.related_video))
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isNormal = videos.firstOrNull()?.itemType == HanimeInfo.NORMAL
+            val isNormal = visibleVideos.firstOrNull()?.itemType == HanimeInfo.NORMAL
             val minCardWidth =
                 if (isNormal) VideoNormalCardMinWidth else VideoSimplifiedCardMinWidth
             val spacing = SpacingNormal
@@ -1682,11 +1689,12 @@ internal fun RelatedVideosSection(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing)
             ) {
-                videos.forEach { item ->
+                visibleVideos.forEach { item ->
                     VideoCardItem(
                         modifier = Modifier.width(itemWidth),
                         videoItem = item,
                         isHorizontalCard = item.itemType == HanimeInfo.NORMAL,
+                        isKeywordBlocked = contentFilter.matchesTitle(item.title),
                         onClickVideosItem = { onOpenVideo(item) },
                         onLongClickVideosItem = { _, _ -> },
                     )

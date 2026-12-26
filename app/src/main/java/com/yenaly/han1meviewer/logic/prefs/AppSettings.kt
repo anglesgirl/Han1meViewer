@@ -1,9 +1,9 @@
 package com.yenaly.han1meviewer.logic.prefs
 
 import androidx.core.net.toUri
-import com.yenaly.han1meviewer.constant.HanimeConstants
 import com.yenaly.han1meviewer.base.AppDisplayDensity
 import com.yenaly.han1meviewer.base.AppFontScale
+import com.yenaly.han1meviewer.constant.HanimeConstants
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
@@ -24,6 +24,7 @@ data class AppSettings(
     val hKeyframe: HKeyframeSettings = HKeyframeSettings(),
     val home: HomeSettings = HomeSettings(),
     val subscription: SubscriptionSettings = SubscriptionSettings(),
+    val contentFilter: ContentFilterSettings = ContentFilterSettings(),
     val update: UpdateSettings = UpdateSettings(),
     val misc: MiscSettings = MiscSettings(),
 )
@@ -72,7 +73,8 @@ data class NetworkSettings(
     val baseUrl: String
         get() {
             if (useCustomMirrorSite && customMirrorSite.isNotBlank()) {
-                val url = if (appendCustomMirrorPath) customMirrorSite else customMirrorSite.toRootUrl()
+                val url =
+                    if (appendCustomMirrorPath) customMirrorSite else customMirrorSite.toRootUrl()
                 return url.toRetrofitBaseUrl()
             }
             return domainName
@@ -182,6 +184,18 @@ data class HomeSettings(
 data class SubscriptionSettings(
     /** 标记为「特别关注」的作者名；仅保存在本机，置顶显示在订阅页作者列表最前。 */
     val specialFollowArtists: Set<String> = emptySet(),
+)
+
+@Serializable
+data class ContentFilterSettings(
+    val enabled: Boolean = true,
+    /** 一行一个关键词；匹配时按字面包含判断。 */
+    val keywords: List<String> = emptyList(),
+    val blockTitles: Boolean = true,
+    val blockTags: Boolean = true,
+    val blockComments: Boolean = true,
+    /** false：模糊遮罩；true：直接隐藏。 */
+    val hideBlocked: Boolean = false,
 )
 
 @Serializable

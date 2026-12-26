@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,24 +34,24 @@ import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.model.ReportReason
 import com.yenaly.han1meviewer.logic.model.VideoComments
 import com.yenaly.han1meviewer.logic.state.PageState
-import com.yenaly.han1meviewer.ui.component.dialog.CommentReplyBar
-import com.yenaly.han1meviewer.ui.component.dialog.CommentReportDialog
-import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
-import com.yenaly.han1meviewer.ui.component.list.PageContent
-import com.yenaly.han1meviewer.ui.component.video.VideoCommentCard
 import com.yenaly.han1meviewer.ui.component.content.EmptyContent
 import com.yenaly.han1meviewer.ui.component.content.ErrorContent
 import com.yenaly.han1meviewer.ui.component.content.LoadingContent
 import com.yenaly.han1meviewer.ui.component.content.rememberRandomLoadingHint
+import com.yenaly.han1meviewer.ui.component.dialog.CommentReplyBar
+import com.yenaly.han1meviewer.ui.component.dialog.CommentReportDialog
+import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
+import com.yenaly.han1meviewer.ui.component.list.PageContent
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.ui.component.preview.fakeCommentList
+import com.yenaly.han1meviewer.ui.component.video.VideoCommentCard
 import com.yenaly.han1meviewer.util.text.parseTimeStrToMinutes
 import com.yenaly.han1meviewer.util.text.safeSortedBy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChildCommentScreen(
     commentStateFlow: StateFlow<PageState<List<VideoComments.VideoComment>>>,
@@ -78,8 +77,19 @@ fun ChildCommentScreen(
     val loginFirstText = stringResource(R.string.login_first)
     val commentTooShortText = stringResource(R.string.comment_too_short)
 
-    val sortedComments = remember(comments) {
+    val contentFilter = rememberContentFilter()
+    val allSortedComments = remember(comments) {
         comments.safeSortedBy({ parseTimeStrToMinutes(it.date) }, descending = false)
+    }
+    val blockedCommentCount = remember(allSortedComments, contentFilter) {
+        allSortedComments.count { contentFilter.matchesComment(it.content) }
+    }
+    val sortedComments = remember(allSortedComments, contentFilter) {
+        if (contentFilter.hideBlocked) {
+            allSortedComments.filterNot { contentFilter.matchesComment(it.content) }
+        } else {
+            allSortedComments
+        }
     }
 
     BackHandler(enabled = replyingComment != null) {
@@ -110,7 +120,10 @@ fun ChildCommentScreen(
                             val contentLength =
                                 replyText.text.trim().removePrefix(prefix).trimStart().length
                             if (contentLength < 5) {
-                                GlobalToasts.show(commentTooShortText, level = GlobalToasts.ToastLevel.WARNING)
+                                GlobalToasts.show(
+                                    commentTooShortText,
+                                    level = GlobalToasts.ToastLevel.WARNING
+                                )
                             } else {
                                 onReply(target, replyText.text)
                                 replyingComment = null
@@ -135,21 +148,21 @@ fun ChildCommentScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
 
-            if (sortedComments.isNotEmpty()) {
+            if (allSortedComments.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.video_count, sortedComments.size),
+                    text = stringResource(R.string.video_count, allSortedComments.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            val initialLoading = state is PageState.Loading && sortedComments.isEmpty()
-            val initialError = state is PageState.Error && sortedComments.isEmpty()
+            val initialLoading = state is PageState.Loading && comments.isEmpty()
+            val initialError = state is PageState.Error && comments.isEmpty()
             val loadingHint = rememberRandomLoadingHint()
             PageContent(
                 isLoading = initialLoading,
                 isError = initialError,
-                isEmpty = sortedComments.isEmpty(),
+                isEmpty = comments.isEmpty(),
                 errorMessage = (state as? PageState.Error)?.throwable?.message ?: "",
                 onRetry = onRetry,
                 loading = {
@@ -180,12 +193,29 @@ fun ChildCommentScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (blockedCommentCount > 0) {
+                        item(key = "blocked_comment_count") {
+                            Text(
+                                text = stringResource(
+                                    R.string.keyword_blocked_comments_count,
+                                    blockedCommentCount,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     items(sortedComments, key = { it.stableKey }) { comment ->
                         VideoCommentCard(
                             comment = comment,
+                            isKeywordBlocked = contentFilter.matchesComment(comment.content),
                             onReply = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     replyingComment = comment
                                     replyText = TextFieldValue("@${comment.username} ")
@@ -193,21 +223,30 @@ fun ChildCommentScreen(
                             },
                             onThumbUp = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     onThumbUp(comment)
                                 }
                             },
                             onThumbDown = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     onThumbDown(comment)
                                 }
                             },
                             onReport = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     reportComment = comment
                                 }
