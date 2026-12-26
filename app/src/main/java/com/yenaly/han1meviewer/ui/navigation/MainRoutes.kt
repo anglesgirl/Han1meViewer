@@ -47,6 +47,12 @@ object CreatorCenterRoute : NavKey
 object AccountRoute : NavKey
 
 @Serializable
+object UserCommentHistoryRoute : NavKey
+
+@Serializable
+object NotificationRoute : NavKey
+
+@Serializable
 data class AvatarCropRoute(
     val sourceUri: String,
 ) : NavKey
@@ -85,6 +91,8 @@ data class VideoRoute(
     val videoCode: String,
     val localUri: String? = null,
     val autoPlay: Boolean = false,
+    val commentId: String? = null,
+    val replyId: String? = null,
 ) : NavKey
 
 enum class MainDestinationSpec(
@@ -155,6 +163,16 @@ enum class MainDestinationSpec(
     Account(
         topLevelDestination = MainTopLevelDestination.Profile,
         routeClass = AccountRoute::class,
+        showNavigationSuite = false,
+    ),
+    UserCommentHistory(
+        topLevelDestination = MainTopLevelDestination.Profile,
+        routeClass = UserCommentHistoryRoute::class,
+        showNavigationSuite = false,
+    ),
+    Notifications(
+        topLevelDestination = MainTopLevelDestination.Profile,
+        routeClass = NotificationRoute::class,
         showNavigationSuite = false,
     ),
     AvatarCrop(
