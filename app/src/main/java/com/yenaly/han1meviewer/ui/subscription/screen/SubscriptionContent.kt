@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
  * @param state 分页页状态
  * @param onEvent 用户事件回调
  * @param gridState LazyGrid 滚动状态（UI 框架层）
+ * @param specialFollowArtists 已标记为特别关注的作者名集合
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -78,6 +79,7 @@ fun SubscriptionContent(
     state: PageState<PagedList<MySubscriptions>>,
     onEvent: (SubscriptionEvent) -> Unit,
     gridState: LazyGridState,
+    specialFollowArtists: Set<String>,
     modifier: Modifier = Modifier,
 ) {
     val paged = state.dataOrNull ?: return
@@ -116,8 +118,13 @@ fun SubscriptionContent(
                         fadeIn(tween(300)) togetherWith fadeOut(tween(200))
                     }
                 ) { artists ->
+                    // 特别关注的作者稳定置顶，其余作者保持站点返回的顺序。
+                    val orderedArtists = remember(artists, specialFollowArtists) {
+                        artists.sortedByDescending { it.artistName in specialFollowArtists }
+                    }
                     ArtistListSection(
-                        artists = artists,
+                        artists = orderedArtists,
+                        specialFollowArtists = specialFollowArtists,
                         artistRows = artistRows,
                         artistColumns = artistColumns,
                         onClickArtist = {
@@ -188,6 +195,7 @@ fun SubscriptionContent(
 @Composable
 private fun ArtistListSection(
     artists: List<SubscriptionItem>,
+    specialFollowArtists: Set<String>,
     artistRows: Int,
     artistColumns: Int,
     onClickArtist: (String) -> Unit,
@@ -251,6 +259,7 @@ private fun ArtistListSection(
                             if (artist != null) {
                                 ArtistItem(
                                     artist = artist,
+                                    isSpecialFollow = artist.artistName in specialFollowArtists,
                                     onClickArtist = { onClickArtist(artist.artistName) },
                                     onLongClickArtist = { onLongClickArtist(artist.artistName) },
                                 )
@@ -291,6 +300,7 @@ private fun PreviewSubscriptionContent() {
             ),
             onEvent = {},
             gridState = LazyGridState(),
+            specialFollowArtists = setOf(fakeArtists.first().artistName),
         )
     }
 }

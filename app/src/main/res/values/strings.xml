@@ -529,6 +529,10 @@
     <string name="default_video_quilty">預設解析度</string>
     <string name="my_subscribe">我的訂閱</string>
     <string name="subscribed_artists_count">已訂閱作者（%1$d）</string>
+    <string name="special_follow">特別關注</string>
+    <string name="special_follow_added">已設為特別關注</string>
+    <string name="special_follow_removed">已取消特別關注</string>
+    <string name="special_follow_help">長按已訂閱作者的頭像，即可設為「特別關注」；再次長按可取消。\n\n特別關注的作者會顯示圖釘圖示，並置頂排在列表最前面。\n\n此標記僅儲存在本機，不會改變網站上的訂閱狀態。</string>
     <string name="swipe_more">向右滑動</string>
     <string name="my_account">我的</string>
     <string name="account_profile">帳號資料</string>

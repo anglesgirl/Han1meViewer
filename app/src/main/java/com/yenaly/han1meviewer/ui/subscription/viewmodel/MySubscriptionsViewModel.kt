@@ -2,17 +2,24 @@ package com.yenaly.han1meviewer.ui.subscription.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.model.MySubscriptions
+import com.yenaly.han1meviewer.logic.prefs.AppDataStore
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.state.PagedList
+import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.viewmodel.PagedListLoader
 import com.yenaly.han1meviewer.ui.viewmodel.UiEffect
 import com.yenaly.han1meviewer.ui.viewmodel.emitRefreshResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 /**
@@ -23,6 +30,16 @@ class MySubscriptionsViewModel @Inject constructor() : ViewModel() {
 
     private val _effects = MutableSharedFlow<UiEffect>(extraBufferCapacity = 8)
     val effects = _effects.asSharedFlow()
+
+    val specialFollowArtists: StateFlow<Set<String>> =
+        AppDataStore.settings.state
+            .map { it.subscription.specialFollowArtists }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = AppDataStore.settings.snapshot.subscription.specialFollowArtists,
+            )
 
     private val loader = PagedListLoader(
         onUserRefreshFinished = { _effects.emitRefreshResult(it) },
@@ -55,4 +72,25 @@ class MySubscriptionsViewModel @Inject constructor() : ViewModel() {
     fun loadMore() = loader.loadMore()
 
     fun goToPage(page: Int) = loader.goToPage(page)
+
+    /** 切换作者的「特别关注」标记；仅在本机保存，用于订阅页作者列表的置顶与图钉显示。 */
+    fun toggleSpecialFollow(artistName: String) {
+        val key = artistName.trim()
+        if (key.isEmpty()) return
+        val isSpecialFollow = key in AppDataStore.settings.snapshot.subscription.specialFollowArtists
+        AppDataStore.settings.set { settings ->
+            val artists = settings.subscription.specialFollowArtists
+            settings.copy(
+                subscription = settings.subscription.copy(
+                    specialFollowArtists = if (key in artists) artists - key else artists + key,
+                )
+            )
+        }
+        _effects.tryEmit(
+            UiEffect.Toast(
+                resId = if (isSpecialFollow) R.string.special_follow_removed else R.string.special_follow_added,
+                level = if (isSpecialFollow) GlobalToasts.ToastLevel.INFO else GlobalToasts.ToastLevel.SUCCESS,
+            )
+        )
+    }
 }

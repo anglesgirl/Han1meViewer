@@ -1,20 +1,27 @@
 package com.yenaly.han1meviewer.ui.component.video
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -31,6 +38,7 @@ import com.yenaly.han1meviewer.ui.component.preview.fakeArtists
  * @param onClickArtist 点击回调，参数为艺术家名称
  * @param onLongClickArtist 长按回调，参数为艺术家名称
  * @param modifier 应用于根 [Column] 布局的修饰符，默认 [Modifier]
+ * @param isSpecialFollow 是否已设为「特别关注」
  *
  * @see SubscriptionItem
  * @see RetryableImage
@@ -41,6 +49,7 @@ fun ArtistItem(
     onClickArtist: (String) -> Unit,
     onLongClickArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isSpecialFollow: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -51,16 +60,34 @@ fun ArtistItem(
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RetryableImage(
-            model = artist.avatar,
-            contentDescription = artist.artistName,
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .border(4.dp, MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            placeholder = painterResource(R.drawable.h_chan_loading_small),
-            error = painterResource(R.drawable.h_chan_load_failed_small),
-        )
+        Box {
+            RetryableImage(
+                model = artist.avatar,
+                contentDescription = artist.artistName,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .border(4.dp, MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                placeholder = painterResource(R.drawable.h_chan_loading_small),
+                error = painterResource(R.drawable.h_chan_load_failed_small),
+            )
+            if (isSpecialFollow) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(18.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = stringResource(R.string.special_follow),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(12.dp).rotate(45f),
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             text = artist.artistName,
@@ -79,6 +106,7 @@ private fun ArtistItemPreview() {
             artist = fakeArtists.first(),
             onClickArtist = {},
             onLongClickArtist = {},
+            isSpecialFollow = true,
         )
     }
 }

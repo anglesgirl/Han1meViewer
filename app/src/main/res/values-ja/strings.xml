@@ -502,6 +502,10 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="default_video_quilty">デフォルト解像度</string>
     <string name="my_subscribe">マイフォロー</string>
     <string name="subscribed_artists_count">フォロー中の作者（%1$d）</string>
+    <string name="special_follow">特別フォロー</string>
+    <string name="special_follow_added">特別フォローに設定しました</string>
+    <string name="special_follow_removed">特別フォローを解除しました</string>
+    <string name="special_follow_help">フォロー中の作者のアバターを長押しすると「特別フォロー」に設定できます。もう一度長押しすると解除できます。\n\n特別フォローの作者にはピンアイコンが表示され、リストの先頭に並びます。\n\nこの設定は端末内にのみ保存され、サイト上のフォロー状態は変更されません。</string>
     <string name="swipe_more">右へスワイプ</string>
     <string name="my_account">マイ</string>
     <string name="account_profile">アカウント</string>

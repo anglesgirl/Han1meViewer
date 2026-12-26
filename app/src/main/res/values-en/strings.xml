@@ -498,6 +498,10 @@ Recommendations are as follows:\n
     <string name="default_video_quilty">Default video resolution</string>
     <string name="my_subscribe">My Subscriptions</string>
     <string name="subscribed_artists_count">Subscribed Artists (%1$d)</string>
+    <string name="special_follow">Special Follow</string>
+    <string name="special_follow_added">Marked as special follow</string>
+    <string name="special_follow_removed">Removed from special follows</string>
+    <string name="special_follow_help">Long-press a subscribed artist\'s avatar to mark them as a special follow; long-press again to remove the mark.\n\nSpecial follows are shown with a pin icon and pinned to the front of the list.\n\nThis mark is stored only on this device and does not change your subscription status on the website.</string>
     <string name="swipe_more">Swipe right</string>
     <string name="my_account">My</string>
     <string name="account_profile">Account</string>

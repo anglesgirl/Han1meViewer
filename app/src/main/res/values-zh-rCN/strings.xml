@@ -504,6 +504,10 @@
     <string name="default_video_quilty">默认分辨率</string>
     <string name="my_subscribe">我的订阅</string>
     <string name="subscribed_artists_count">已关注作者（%1$d）</string>
+    <string name="special_follow">特别关注</string>
+    <string name="special_follow_added">已设为特别关注</string>
+    <string name="special_follow_removed">已取消特别关注</string>
+    <string name="special_follow_help">长按已关注作者的头像，即可设为「特别关注」；再次长按可取消。\n\n特别关注的作者会显示图钉图标，并置顶排在列表最前面。\n\n此标记仅保存在本机，不会改变网站上的关注状态。</string>
     <string name="swipe_more">向右滑动</string>
     <string name="my_account">我的</string>
     <string name="account_profile">账号资料</string>

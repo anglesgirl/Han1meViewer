@@ -5,13 +5,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yenaly.han1meviewer.R
@@ -22,6 +28,7 @@ import com.yenaly.han1meviewer.ui.component.list.HanimePullToRefreshBox
 import com.yenaly.han1meviewer.ui.component.list.PageContent
 import com.yenaly.han1meviewer.ui.component.appbar.HanimeScaffold
 import com.yenaly.han1meviewer.ui.component.appbar.rememberPinnedAppBarScrollBehavior
+import com.yenaly.han1meviewer.ui.component.dialog.ConfirmDialog
 import com.yenaly.han1meviewer.ui.subscription.viewmodel.MySubscriptionsViewModel
 
 /**
@@ -32,7 +39,7 @@ import com.yenaly.han1meviewer.ui.subscription.viewmodel.MySubscriptionsViewMode
  * @param navigateBack 返回回调
  * @param viewModel 订阅 ViewModel
  * @param onClickArtist 点击作者 → 跳转搜索
- * @param onLongClickArtist 长按作者 → 复制分享文本
+ * @param onToggleSpecialFollow 长按作者 → 切换特别关注
  * @param onClickVideosItem 点击视频 → 跳转详情
  * @param onLongClickVideosItem 长按视频 → 复制分享文本
  */
@@ -42,14 +49,16 @@ fun SubscriptionScreen(
     navigateBack: () -> Unit,
     viewModel: MySubscriptionsViewModel,
     onClickArtist: (String) -> Unit,
-    onLongClickArtist: (String) -> Unit,
+    onToggleSpecialFollow: (String) -> Unit,
     onClickVideosItem: (String) -> Unit,
     onLongClickVideosItem: (String, String) -> Unit,
 ) {
     val state by viewModel.subscriptionsState.collectAsStateWithLifecycle()
+    val specialFollowArtists by viewModel.specialFollowArtists.collectAsStateWithLifecycle()
     val scrollBehavior = rememberPinnedAppBarScrollBehavior()
     val gridState = rememberLazyGridState()
     val refreshState = rememberPullToRefreshState()
+    var helpDialogVisible by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (state is PageState.Loading && state.dataOrNull == null) viewModel.refresh()
@@ -59,7 +68,7 @@ fun SubscriptionScreen(
         when (event) {
             SubscriptionEvent.OnBack -> navigateBack()
             is SubscriptionEvent.OnClickArtist -> onClickArtist(event.artistName)
-            is SubscriptionEvent.OnLongClickArtist -> onLongClickArtist(event.artistName)
+            is SubscriptionEvent.OnLongClickArtist -> onToggleSpecialFollow(event.artistName)
             is SubscriptionEvent.OnClickVideo -> onClickVideosItem(event.videoCode)
             is SubscriptionEvent.OnLongClickVideo -> onLongClickVideosItem(event.videoCode, event.title)
             SubscriptionEvent.OnRefresh -> viewModel.refresh()
@@ -68,11 +77,29 @@ fun SubscriptionScreen(
         }
     }
 
+    ConfirmDialog(
+        visible = helpDialogVisible,
+        title = stringResource(R.string.help),
+        message = stringResource(R.string.special_follow_help),
+        confirmText = stringResource(R.string.ok),
+        dismissText = stringResource(R.string.close),
+        onConfirm = { helpDialogVisible = false },
+        onDismiss = { helpDialogVisible = false },
+    )
+
     HanimeScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         title = stringResource(R.string.my_subscribe),
         onBack = null,
         scrollBehavior = scrollBehavior,
+        actions = {
+            FilledIconButton(onClick = { helpDialogVisible = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_help_24),
+                    contentDescription = stringResource(R.string.help),
+                )
+            }
+        },
     ) { innerPadding ->
         HanimePullToRefreshBox(
             modifier = Modifier
@@ -91,6 +118,7 @@ fun SubscriptionScreen(
                     state = state,
                     onEvent = handleEvent,
                     gridState = gridState,
+                    specialFollowArtists = specialFollowArtists,
                 )
             }
         }

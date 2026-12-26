@@ -23,6 +23,7 @@ data class AppSettings(
     val appearance: AppearanceSettings = AppearanceSettings(),
     val hKeyframe: HKeyframeSettings = HKeyframeSettings(),
     val home: HomeSettings = HomeSettings(),
+    val subscription: SubscriptionSettings = SubscriptionSettings(),
     val update: UpdateSettings = UpdateSettings(),
     val misc: MiscSettings = MiscSettings(),
 )
@@ -175,6 +176,12 @@ data class HomeSettings(
     val searchArtistIgnoreVideoType: Boolean = false,
     val disableComments: Boolean = false,
     val useLockScreen: Boolean = false,
+)
+
+@Serializable
+data class SubscriptionSettings(
+    /** 标记为「特别关注」的作者名；仅保存在本机，置顶显示在订阅页作者列表最前。 */
+    val specialFollowArtists: Set<String> = emptySet(),
 )
 
 @Serializable
