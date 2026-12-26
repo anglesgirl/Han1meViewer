@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -150,7 +151,7 @@ fun StatsCard(
             StatItem(
                 icon = Icons.Filled.Star,
                 label = stringResource(R.string.this_month_checkin),
-                value = stringResource(R.string.days, checkedDays)
+                value = pluralStringResource(R.plurals.days, checkedDays, checkedDays)
             )
             HorizontalDivider(
                 modifier = Modifier
@@ -160,7 +161,7 @@ fun StatsCard(
             StatItem(
                 icon = Icons.Filled.Favorite,
                 label = stringResource(R.string.has_cum_days),
-                value = stringResource(R.string.counts, monthlyTotal)
+                value = pluralStringResource(R.plurals.counts, monthlyTotal, monthlyTotal)
             )
             HorizontalDivider(
                 modifier = Modifier

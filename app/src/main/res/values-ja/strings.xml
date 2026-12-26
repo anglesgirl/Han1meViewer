@@ -38,7 +38,9 @@
     <string name="related_video_as_tab">関連動画をタブで表示</string>
     <string name="related_video_as_tab_summary">再生ページの「あらすじ・コメント」の後に「関連動画」タブを追加します。タブレット横画面ではタブが右側に移動し、プレイヤーが縦方向の中央に配置されます</string>
     <string name="now_playing">再生中</string>
-    <string name="view_more_replies">返信%1$d件を表示</string>
+    <plurals name="view_more_replies">
+        <item quantity="other">返信%1$d件を表示</item>
+    </plurals>
     <string name="comment_not_found">コメントはありません</string>
     <string name="hanime_list">新作リスト</string>
     <string name="latest_hanime_list_monthly">%s 裏アニメ新作リスト</string>
@@ -206,7 +208,9 @@
     <string name="h_keyframe_manage">キーHフレーム管理</string>
     <string name="when_countdown_remind">カウントダウン通知のタイミング</string>
     <string name="show_prompt_when_countdown">カウントダウン時に表示</string>
-    <string name="will_remind_before_d_seconds">%d 秒前からカウントダウン通知</string>
+    <plurals name="will_remind_before_d_seconds">
+        <item quantity="other">%d 秒前からカウントダウン通知</item>
+    </plurals>
     <string name="shared_h_keyframes_enable">共有キーHフレームを使用</string>
     <string name="shared_h_keyframe_manage">共有キーHフレーム管理</string>
     <string name="shared_h_keyframe_manage_tip">GitHubでキーHフレームを投稿してください。投稿方法がわからない場合は、ディスカッションにマニュアルがあります</string>
@@ -297,7 +301,9 @@
     <string name="reason_for_download_notification">通知権限を許可して、ダウンロード情報を即時受信！</string>
     <string name="msg_deny_download_notification">進行状況や完了時に通知されません</string>
     <string name="at_any_time">いつでも</string>
-    <string name="which_days">%d日</string>
+    <plurals name="which_days">
+        <item quantity="other">%d日</item>
+    </plurals>
     <string name="last_update_popup_check_time">最終更新ポップアップ表示時刻：\n%s</string>
     <string name="no_update_popup_yet">最近更新ポップアップは表示されていません</string>
     <string name="share_to_others_tip">以下の内容をコピーして共有できます。右上の追加ボタンからデバイスに保存可：\n%s</string>
@@ -338,7 +344,9 @@
     <string name="delete_history">履歴削除</string>
     <string name="sure_to_delete_all_histories">すべての視聴履歴を削除しますか🤔</string>
     <string name="long_press_to_delete_all_histories">長押しで履歴削除、右上の削除ボタンは全履歴削除用！</string>
-    <string name="watch_history_total_count">全 %1$d 件</string>
+    <plurals name="watch_history_total_count">
+        <item quantity="other">全 %1$d 件</item>
+    </plurals>
     <string name="watch_history_delete_all_title">視聴履歴をすべて削除</string>
     <string name="watch_history_clear_all">すべて削除</string>
     <string name="watch_history_empty_title">視聴履歴はまだありません</string>
@@ -374,8 +382,6 @@
     <string name="interval_must_greater_than_d">間隔が短すぎます、%ds以上必須</string>
     <string name="load_reply_failed">返信の読み込みに失敗</string>
     <string name="send_failed">送信失敗！</string>
-    <string name="sending_reply">返信送信中</string>
-    <string name="send_success">送信成功！</string>
     <string name="there_is_a_small_issue">問題が発生しました…</string>
     <string name="already_in_queue">キューに存在</string>
     <string name="added_to_download_queue">ダウンロードキューに追加しました</string>
@@ -435,7 +441,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="download_error_connect">ダウンロードサーバーに接続できません。ネットワークを切り替えるか、後でもう一度お試しください。</string>
     <string name="download_error_cancelled">ダウンロードを一時停止しました。</string>
     <string name="download_error_storage">ダウンロードファイルを書き込めません。空き容量、フォルダ権限、またはダウンロード先を確認してください。</string>
-    <string name="download_error_range_not_supported">サーバーが保存位置からの再開に対応していません。このタスクを削除して再ダウンロードしてください。</string>
     <string name="download_error_link_invalid">ダウンロードリンクの有効期限が切れたか、サーバーに拒否されました。このタスクを削除して再ダウンロードしてください。</string>
     <string name="download_error_file_info">ファイルサイズまたはダウンロード情報を取得できません。後でもう一度お試しください。</string>
     <string name="custom">カスタム</string>
@@ -552,8 +557,12 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="has_cum">冲いましたか</string>
     <string name="checkin_calendar">チェックインカレンダー</string>
     <string name="this_month_checkin">今月のチェックイン</string>
-    <string name="days">%1$d 日</string>
-    <string name="counts">%1$d 回</string>
+    <plurals name="days">
+        <item quantity="other">%1$d 日</item>
+    </plurals>
+    <plurals name="counts">
+        <item quantity="other">%1$d 回</item>
+    </plurals>
     <string name="has_cum_days">総射精</string>
     <string name="today_checked">本日チェックイン済：</string>
     <string name="times">回</string>
@@ -575,9 +584,15 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="great_title">素晴らしい</string>
     <string name="week_streak_title">週間連続</string>
     <string name="keep_going_title">頑張ろう</string>
-    <string name="achievement_desc_top">今月累計%1$d回！あなたはレジェンドです</string>
-    <string name="achievement_desc_days">今月%1$d日チェックイン、素晴らしい！</string>
-    <string name="achievement_desc_streak">最長連続%1$d日！その調子で</string>
+    <plurals name="achievement_desc_top">
+        <item quantity="other">今月累計%1$d回！あなたはレジェンドです</item>
+    </plurals>
+    <plurals name="achievement_desc_days">
+        <item quantity="other">今月%1$d日チェックイン、素晴らしい！</item>
+    </plurals>
+    <plurals name="achievement_desc_streak">
+        <item quantity="other">最長連続%1$d日！その調子で</item>
+    </plurals>
     <string name="achievement_desc_keep">継続は力なり、チェックインを続けよう！</string>
     <string name="checkin_tip">日付を長押しでチェックインをクリア</string>
     <string name="forgot_title">チェックイン忘れた？</string>
@@ -585,7 +600,9 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="forgot_confirm">今すぐ追加</string>
     <string name="forgot_dismiss">いいえ</string>
     <string name="suck_back_title">吸い戻す？</string>
-    <string name="suck_back_message">%1$s に %2$d 回イった\n本当に吸い戻すの？😨</string>
+    <plurals name="suck_back_message">
+        <item quantity="other">%1$s に %2$d 回イった\n本当に吸い戻すの？😨</item>
+    </plurals>
     <string name="suck_back_confirm">吸い戻す！</string>
     <string name="suck_back_dismiss">やめる</string>
     <string name="suck_back_done">吸い戻しました、リセット！</string>
@@ -621,11 +638,17 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="no_calendar_app">カレンダーアプリが見つかりません</string>
     <string name="egg_three">3回！あなたは悪魔ですか？👹</string>
     <string name="egg_four">9回！悟りを開きました！🧘</string>
-    <string name="egg_round">%1$d回達成！あなたは伝説です！👑</string>
+    <plurals name="egg_round">
+        <item quantity="other">%1$d回達成！あなたは伝説です！👑</item>
+    </plurals>
     <string name="nice_title">NICE</string>
     <string name="streak_title">連続達成</string>
-    <string name="egg_god">%1$d回…もう人間の限界を超えた 🫠</string>
-    <string name="egg_nice">%1$d回！ナイス～ 😏</string>
+    <plurals name="egg_god">
+        <item quantity="other">%1$d回…もう人間の限界を超えた 🫠</item>
+    </plurals>
+    <plurals name="egg_nice">
+        <item quantity="other">%1$d回！ナイス～ 😏</item>
+    </plurals>
     <string name="egg_singles">独身の日おめでとう…今日はシコらないの？😢</string>
     <string name="widget_description">オナニー記録ウィジェット — ホーム画面からチェックイン</string>
     <string name="add_widget">ウィジェットを追加</string>
@@ -660,7 +683,9 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="migrate_downloads_progress">移行進捗</string>
     <string name="no_migratable_downloads">プライベートディレクトリ内に移行可能なダウンロード項目はありません</string>
     <string name="migrating_downloads">移行中…</string>
-    <string name="migrate_downloads_complete">移行完了、計%d個のダウンロード項目</string>
+    <plurals name="migrate_downloads_complete">
+        <item quantity="other">移行完了、計%d個のダウンロード項目</item>
+    </plurals>
     <string name="migrate_requires_directory_title">先にカスタムダウンロードディレクトリを設定してください</string>
     <string name="migrate_requires_directory_message">ダウンロード項目を移行するには、権限が付与されたカスタムダウンロードディレクトリ（SAF）が必要です。「ダウンロード先」からフォルダを選択してアクセス権限を付与してから、もう一度お試しください。</string>
     <string name="pref_migrate_downloads_title">ダウンロード項目の移行</string>
@@ -724,8 +749,14 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="load_failed_retry">読み込み失敗、再試行してください</string>
     <string name="refresh_success">更新に成功しました</string>
     <string name="refresh_failed">更新に失敗しました</string>
-    <string name="video_count">%d本の動画</string>
-    <string name="load_complete_with_pages">読み込み完了、全%dページ</string>
+    <plurals name="video_count">
+        <item quantity="other">%d本の動画</item>
+    </plurals>
+    <plurals name="load_complete_with_pages">
+        <item quantity="other">読み込み完了、全%dページ</item>
+    </plurals>
+    <string name="enable_gpu_next">GPU NEXTレンダラーを有効化</string>
+    <string name="enable_gpu_next_summary">新しいレンダラー、不安定な可能性があります (Anime4K非対応)</string>
     <string name="profile_fast">パフォーマンス優先 (fast)</string>
     <string name="profile_gpu_hq">画質優先 (gpu-hq)</string>
     <string name="advanced">詳細設定</string>
@@ -782,7 +813,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="disable_predictive_back_title">予測型バックアニメーションを無効化</string>
     <string name="disable_predictive_back_summary">無効にすると、バックジェスチャーのドラッグ中にページプレビューが表示されなくなります（指を離すと通常どおり戻ります）</string>
     <string name="play_trailer">予告編を再生</string>
-    <string name="load_complete">読み込み完了！</string>
     <string name="search_video_hint">動画を検索…</string>
     <string name="recent_searches">最近の検索</string>
     <string name="search_no_results">検索結果が見つかりません</string>
@@ -790,7 +820,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="show_watched">視聴済みを表示</string>
     <string name="search_all_results_watched_hidden">現在の検索結果はすべて視聴済みのため非表示にしました</string>
     <string name="search_load_failed_with_reason">読み込み失敗：%1$s</string>
-    <string name="load_failed_with_reason">読み込み失敗：%1$s</string>
     <string name="more">もっと見る</string>
     <string name="announcement">お知らせ</string>
     <string name="announcement_list">お知らせ一覧</string>
@@ -800,7 +829,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="storage_permission_denied_toast">ストレージ権限がないとダウンロードを保存できません</string>
     <string name="widget_pin_not_supported_manual_add">一部のROMはウィジェットのガイド付き追加に対応していません。手動で追加してください。</string>
     <string name="clarity">画質</string>
-    <string name="video_version">バージョン</string>
     <string name="success_value">成功：%1$s</string>
     <string name="previous_year">前年</string>
     <string name="next_year">翌年</string>
@@ -862,8 +890,12 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="select_all">すべて選択</string>
     <string name="deselect_all">すべて選択解除</string>
     <string name="move_group">グループ移動</string>
-    <string name="confirm_delete_videos">%d 件の動画を削除してもよろしいですか？</string>
-    <string name="confirm_move_videos">%1$d 件の動画をグループ %2$s に移動してもよろしいですか？</string>
+    <plurals name="confirm_delete_videos">
+        <item quantity="other">%d 件の動画を削除してもよろしいですか？</item>
+    </plurals>
+    <plurals name="confirm_move_videos">
+        <item quantity="other">%1$d 件の動画をグループ %2$s に移動してもよろしいですか？</item>
+    </plurals>
     <string name="cloudflare_ip_block_warning">お客様のIPアドレスが日本に所在しているか、CloudFlareのブラックリストに登録されている可能性があります。これはアプリ自体の問題ではありません。CloudFlareはセキュリティ上の理由から、定期的に特定の高リスクIPアドレスをブロックします。別のVPNノードに切り替えるか、ネットワーク環境を変更してからもう一度お試しください。</string>
     <string name="cloudflare_network_mismatch">現在のネットワーク環境では検証を通過できません。内蔵hostsを利用してアクセスしている場合、CloudFlare検証ページはカスタムhostsによる名前解決をサポートしていないため、検証ノードとアプリ本体が異なるリージョンに解決され、アクセス環境が統一されず検証に失敗する可能性があります。この問題は現時点では解決できません。より「クリーンな」IPまたはネットワーク環境に切り替えてから再試行してください。</string>
     <string name="ssl_handshake_error">SSLセキュア接続に失敗しました。システム時刻の異常、ネットワークの傍受、または証明書検証の失敗が考えられます。時刻設定を確認し、別のネットワーク環境に切り替えてから再試行してください。</string>
@@ -1254,5 +1286,7 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="keyword_blocked_comment">コメントがブロック対象のキーワードに一致しました</string>
     <string name="keyword_blocked_detail_title">このコンテンツはブロックされています</string>
     <string name="keyword_blocked_back">前のページに戻る</string>
-    <string name="keyword_blocked_comments_count">%1$d 件のコメントをブロックしました</string>
+    <plurals name="keyword_blocked_comments_count">
+        <item quantity="other">%1$d 件のコメントをブロックしました</item>
+    </plurals>
 </resources>

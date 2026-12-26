@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.R
@@ -81,7 +82,7 @@ fun LoadMoreFooter(
 
             paged != null && !paged.hasMore -> {
                 Text(
-                    text = stringResource(R.string.load_complete_with_pages, paged.page),
+                    text = pluralStringResource(R.plurals.load_complete_with_pages, paged.page, paged.page),
                     color = textColor.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.bodyMedium
                 )

@@ -31,9 +31,9 @@ import com.yenaly.han1meviewer.logic.prefs.AppSettings
 import com.yenaly.han1meviewer.ui.activity.MainActivity
 import com.yenaly.han1meviewer.ui.component.dialog.ConfirmDialog
 import com.yenaly.han1meviewer.ui.component.dialog.ImportProgressDialog
+import com.yenaly.han1meviewer.ui.component.dialog.TripleButtonDialog
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.component.feedback.UiEffectHost
-import com.yenaly.han1meviewer.ui.component.dialog.TripleButtonDialog
 import com.yenaly.han1meviewer.ui.navigation.settings.toDownloadCountLimitPrettyString
 import com.yenaly.han1meviewer.ui.navigation.settings.toDownloadSpeedPrettyString
 import com.yenaly.han1meviewer.ui.settings.screen.DownloadSettingsScreen
@@ -71,7 +71,8 @@ fun DownloadSettingsRouteScreen(
     val noMigratableDownloads = stringResource(R.string.no_migratable_downloads)
     val permissionError = stringResource(R.string.permission_error)
     val safModeWarning = stringResource(R.string.saf_mode_warning)
-    val selectFolderMessage = stringResource(R.string.select_folder_message) + "\n\n⚠ $safModeWarning"
+    val selectFolderMessage =
+        stringResource(R.string.select_folder_message) + "\n\n⚠ $safModeWarning"
 
     val openDirectoryPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -208,7 +209,10 @@ fun DownloadSettingsRouteScreen(
                 when (total) {
                     0 -> {
                         migrationInProgress = false
-                        GlobalToasts.show(noMigratableDownloads, level = GlobalToasts.ToastLevel.INFO)
+                        GlobalToasts.show(
+                            noMigratableDownloads,
+                            level = GlobalToasts.ToastLevel.INFO
+                        )
                     }
 
                     -1 -> {
@@ -221,7 +225,13 @@ fun DownloadSettingsRouteScreen(
                         migrationTotal = total
                         if (migrated == total) {
                             migrationInProgress = false
-                            GlobalToasts.show(resources.getString(R.string.migrate_downloads_complete, total), level = GlobalToasts.ToastLevel.SUCCESS)
+                            GlobalToasts.show(
+                                resources.getQuantityString(
+                                    R.plurals.migrate_downloads_complete,
+                                    total,
+                                    total
+                                ), level = GlobalToasts.ToastLevel.SUCCESS
+                            )
                         }
                     }
                 }
@@ -257,7 +267,10 @@ fun DownloadSettingsRouteScreen(
     }
 }
 
-private fun buildDownloadSettingsUiState(settings: AppSettings, context: Context): DownloadSettingsUiState {
+private fun buildDownloadSettingsUiState(
+    settings: AppSettings,
+    context: Context
+): DownloadSettingsUiState {
     val download = settings.download
     val speedIndex = download.speedLimitIndex
     // 路径摘要：私有存储显示应用的外部私有目录，公共存储显示用户选定目录的名称

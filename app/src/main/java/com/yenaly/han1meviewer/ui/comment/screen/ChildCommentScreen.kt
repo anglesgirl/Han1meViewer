@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -150,7 +151,7 @@ fun ChildCommentScreen(
 
             if (allSortedComments.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.video_count, allSortedComments.size),
+                    text = pluralStringResource(R.plurals.video_count, allSortedComments.size, allSortedComments.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -196,8 +197,9 @@ fun ChildCommentScreen(
                     if (blockedCommentCount > 0) {
                         item(key = "blocked_comment_count") {
                             Text(
-                                text = stringResource(
-                                    R.string.keyword_blocked_comments_count,
+                                text = pluralStringResource(
+                                    R.plurals.keyword_blocked_comments_count,
+                                    blockedCommentCount,
                                     blockedCommentCount,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,

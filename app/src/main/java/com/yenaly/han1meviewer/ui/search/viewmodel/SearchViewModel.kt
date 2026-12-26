@@ -2,6 +2,7 @@ package com.yenaly.han1meviewer.ui.search.viewmodel
 
 import android.util.Log
 import android.util.SparseArray
+import androidx.core.util.size
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -338,7 +339,7 @@ class SearchViewModel @Inject constructor(
     fun flattenBrands(): Set<String> = brandFlatten(brandMap)
 
     private fun tagFlatten(map: SparseArray<Set<SearchOption>>): Set<String> {
-        val r = mutableSetOf<String>(); for (i in 0 until map.size()) {
+        val r = mutableSetOf<String>(); for (i in 0 until map.size) {
             map.valueAt(i).mapNotNullTo(r) { it.searchKey }
         }; return r
     }

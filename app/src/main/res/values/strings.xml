@@ -51,7 +51,9 @@
     <string name="related_video_as_tab">相關影片獨立標籤頁</string>
     <string name="related_video_as_tab_summary">開啟後播放頁在「簡介、評論」後新增「相關影片」標籤頁；平板橫屏下標籤頁移至右側，播放器垂直置中</string>
     <string name="now_playing">現正播放</string>
-    <string name="view_more_replies">查看 %1$d 則回覆</string>
+    <plurals name="view_more_replies">
+        <item quantity="other">查看 %1$d 則回覆</item>
+    </plurals>
     <string name="comment_not_found">未發現評論</string>
     <string name="hanime_list">新番列表</string>
     <string name="latest_hanime_list_monthly">%s 裏番新番列表</string>
@@ -217,7 +219,9 @@
     <string name="h_keyframe_manage">關鍵H幀管理</string>
     <string name="when_countdown_remind">何時開始倒數計時提醒</string>
     <string name="show_prompt_when_countdown">倒數計時顯示提示</string>
-    <string name="will_remind_before_d_seconds">將會在 %d 秒前倒數計時提醒</string>
+    <plurals name="will_remind_before_d_seconds">
+        <item quantity="other">將會在 %d 秒前倒數計時提醒</item>
+    </plurals>
     <string name="shared_h_keyframes_enable">採用共享關鍵H幀集</string>
     <string name="shared_h_keyframe_manage">共享關鍵H幀管理</string>
     <string name="shared_h_keyframe_manage_tip">歡迎到 GitHub 上面提交你的關鍵H幀，如果不會提交，討論區有教學文供參考</string>
@@ -320,7 +324,9 @@
     <string name="reason_for_download_notification">請同意通知權限，及時收到下載訊息！</string>
     <string name="msg_deny_download_notification">進行或完成時不會通知哦</string>
     <string name="at_any_time">隨時</string>
-    <string name="which_days">%d天</string>
+    <plurals name="which_days">
+        <item quantity="other">%d天</item>
+    </plurals>
     <string name="last_update_popup_check_time">最近更新視窗跳出時刻：\n%s</string>
     <string name="no_update_popup_yet">最近還沒跳出過更新視窗哦</string>
     <string name="share_to_others_tip">複製以下內容，分享給其他人，可以透過頂部右側添加按鈕來將其存入設備：\n%s</string>
@@ -361,7 +367,9 @@
     <string name="delete_history">刪除歷史記錄</string>
     <string name="sure_to_delete_all_histories">是否將影片觀看歷史記錄全部刪除🤔</string>
     <string name="long_press_to_delete_all_histories">長按可以刪除歷史記錄哦，右上角的刪除按鈕是負責刪除全部歷史記錄的！</string>
-    <string name="watch_history_total_count">共 %1$d 條記錄</string>
+    <plurals name="watch_history_total_count">
+        <item quantity="other">共 %1$d 條記錄</item>
+    </plurals>
     <string name="watch_history_delete_all_title">清空歷史記錄</string>
     <string name="watch_history_clear_all">清空</string>
     <string name="watch_history_empty_title">暫無觀看歷史</string>
@@ -398,8 +406,6 @@
     <string name="interval_must_greater_than_d">間隔太短，必須大於%ds</string>
     <string name="load_reply_failed">載入回覆失敗捏</string>
     <string name="send_failed">發送失敗！</string>
-    <string name="sending_reply">發表回覆中</string>
-    <string name="send_success">發送成功！</string>
     <string name="there_is_a_small_issue">出了點小問題…</string>
     <string name="already_in_queue">在佇列中</string>
     <string name="added_to_download_queue">已加入下載佇列</string>
@@ -460,7 +466,6 @@
     <string name="download_error_connect">無法連線到下載伺服器，請切換網路或稍後重試。</string>
     <string name="download_error_cancelled">下載已暫停。</string>
     <string name="download_error_storage">無法寫入下載檔案，請檢查儲存空間、目錄權限或重新選擇下載目錄。</string>
-    <string name="download_error_range_not_supported">伺服器不支援從斷點位置繼續下載，請刪除該任務後重新下載。</string>
     <string name="download_error_link_invalid">下載連結已失效或被伺服器拒絕，請刪除該任務後重新下載。</string>
     <string name="download_error_file_info">無法取得檔案大小或下載資訊，請稍後重試。</string>
     <string name="custom">自訂</string>
@@ -585,8 +590,12 @@
     <string name="checkin_calendar">打卡日曆</string>
     <string name="this_month_checkin">本月打卡</string>
     <string name="has_cum_days">共射</string>
-    <string name="counts">%1$d 次</string>
-    <string name="days">%1$d 天</string>
+    <plurals name="counts">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
     <string name="today_checked">今天已打卡：</string>
     <string name="times">次</string>
     <string name="not_checked_yet">今日尚未打卡</string>
@@ -607,9 +616,15 @@
     <string name="great_title">表現出色</string>
     <string name="week_streak_title">周連擊</string>
     <string name="keep_going_title">繼續加油</string>
-    <string name="achievement_desc_top">本月累計 %1$d 次！你就是傳說</string>
-    <string name="achievement_desc_days">本月已打卡 %1$d 天，太厲害了</string>
-    <string name="achievement_desc_streak">最長連續 %1$d 天！保持下去</string>
+    <plurals name="achievement_desc_top">
+        <item quantity="other">本月累計 %1$d 次！你就是傳說</item>
+    </plurals>
+    <plurals name="achievement_desc_days">
+        <item quantity="other">本月已打卡 %1$d 天，太厲害了</item>
+    </plurals>
+    <plurals name="achievement_desc_streak">
+        <item quantity="other">最長連續 %1$d 天！保持下去</item>
+    </plurals>
     <string name="achievement_desc_keep">堅持就是勝利，繼續打卡吧！</string>
     <string name="checkin_tip">長按日期可清除打卡記錄</string>
     <string name="forgot_title">忘記打卡了嗎？</string>
@@ -617,7 +632,9 @@
     <string name="forgot_confirm">補上打卡</string>
     <string name="forgot_dismiss">不了謝謝</string>
     <string name="suck_back_title">你要吸回去嗎？</string>
-    <string name="suck_back_message">%1$s 已經射了 %2$d 次\n你真的要吸回去嗎？😨</string>
+    <plurals name="suck_back_message">
+        <item quantity="other">%1$s 已經射了 %2$d 次\n你真的要吸回去嗎？😨</item>
+    </plurals>
     <string name="suck_back_confirm">吸回去！</string>
     <string name="suck_back_dismiss">算了</string>
     <string name="suck_back_done">已吸回，請重新累積</string>
@@ -630,11 +647,17 @@
     <string name="no_calendar_app">找不到日曆應用</string>
     <string name="egg_three">3 次了！你是魔鬼嗎？👹</string>
     <string name="egg_four">4 次！功力大成！🧘</string>
-    <string name="egg_round">%1$d 次達成！你是傳奇！👑</string>
+    <plurals name="egg_round">
+        <item quantity="other">%1$d 次達成！你是傳奇！👑</item>
+    </plurals>
     <string name="nice_title">NICE</string>
     <string name="streak_title">連續達成</string>
-    <string name="egg_god">%1$d 次…你已經超越人類極限了 🫠</string>
-    <string name="egg_nice">%1$d 次！Nice～ 😏</string>
+    <plurals name="egg_god">
+        <item quantity="other">%1$d 次…你已經超越人類極限了 🫠</item>
+    </plurals>
+    <plurals name="egg_nice">
+        <item quantity="other">%1$d 次！Nice～ 😏</item>
+    </plurals>
     <string name="egg_singles">光棍節快樂…今天不打嗎？😢</string>
     <string name="widget_description">手沖打卡小部件，桌面即可簽到</string>
     <string name="add_widget">添加桌面小工具</string>
@@ -706,7 +729,9 @@
     <string name="migrate_downloads_progress">遷移進度</string>
     <string name="no_migratable_downloads">私有目錄內沒有可遷移的下載項</string>
     <string name="migrating_downloads">正在遷移…</string>
-    <string name="migrate_downloads_complete">遷移完成，共 %d 個下載項</string>
+    <plurals name="migrate_downloads_complete">
+        <item quantity="other">遷移完成，共 %d 個下載項</item>
+    </plurals>
     <string name="migrate_requires_directory_title">請先設定自訂下載目錄</string>
     <string name="migrate_requires_directory_message">遷移下載項前，需要先設定一個已授權的自訂下載目錄（SAF）。請點擊「下載路徑」選擇資料夾並授予存取權限，然後重試。</string>
     <string name="import_progress_format" translatable="false">%d / %d（%d%%）</string>
@@ -761,8 +786,14 @@
     <string name="load_failed_retry">載入失敗，請重試</string>
     <string name="refresh_success">重新整理成功</string>
     <string name="refresh_failed">重新整理失敗</string>
-    <string name="video_count">%d部影片</string>
-    <string name="load_complete_with_pages">載入完畢，共%d頁</string>
+    <plurals name="video_count">
+        <item quantity="other">%d部影片</item>
+    </plurals>
+    <plurals name="load_complete_with_pages">
+        <item quantity="other">載入完畢，共%d頁</item>
+    </plurals>
+    <string name="enable_gpu_next">啟用GPU NEXT渲染器</string>
+    <string name="enable_gpu_next_summary">新版渲染器，可能不穩定 (不支援Anime4K)</string>
     <string name="profile_fast">效能優先 (fast)</string>
     <string name="profile_gpu_hq">畫質優先 (gpu-hq)</string>
     <string name="advanced">進階</string>
@@ -836,7 +867,6 @@
     <string name="disable_predictive_back_title">關閉預測性返回動畫</string>
     <string name="disable_predictive_back_summary">關閉後，返回手勢拖動過程中不再播放頁面預覽動畫，放開後仍會正常返回</string>
     <string name="play_trailer">播放預告</string>
-    <string name="load_complete">載入完畢！</string>
     <string name="search_video_hint">搜尋影片…</string>
     <string name="recent_searches">最近搜尋</string>
     <string name="search_no_results">沒有搜尋到結果</string>
@@ -844,7 +874,6 @@
     <string name="show_watched">顯示已觀看</string>
     <string name="search_all_results_watched_hidden">目前結果均已觀看，已被隱藏</string>
     <string name="search_load_failed_with_reason">載入失敗：%1$s</string>
-    <string name="load_failed_with_reason">載入失敗：%1$s</string>
     <string name="more">更多</string>
     <string name="announcement">公告</string>
     <string name="announcement_list">公告列表</string>
@@ -856,7 +885,6 @@
     <string name="widget_pin_not_supported_manual_add">部分 ROM 不支援引導式添加，請手動添加小工具</string>
     <string name="cookies_label" translatable="false">Cookies</string>
     <string name="clarity">畫質</string>
-    <string name="video_version">版本</string>
     <string name="english_lang" translatable="false">English</string>
     <string name="success_value">成功：%1$s</string>
     <string name="previous_year">上一年</string>
@@ -921,8 +949,12 @@
     <string name="select_all">全選</string>
     <string name="deselect_all">取消全選</string>
     <string name="move_group">移動分組</string>
-    <string name="confirm_delete_videos">確定要刪除 %d 個影片嗎？</string>
-    <string name="confirm_move_videos">確定要移動 %1$d 個影片到群組 %2$s 嗎？</string>
+    <plurals name="confirm_delete_videos">
+        <item quantity="other">確定要刪除 %d 個影片嗎？</item>
+    </plurals>
+    <plurals name="confirm_move_videos">
+        <item quantity="other">確定要移動 %1$d 個影片到群組 %2$s 嗎？</item>
+    </plurals>
     <string name="cloudflare_ip_block_warning">檢測到您的IP歸屬地為日本，或已被CloudFlare列入黑名單。這並非APP本身的問題，CloudFlare出於安全考慮會定期封鎖部分高風險IP。建議您嘗試切換VPN節點或更換網路環境後重試。</string>
     <string name="cloudflare_network_mismatch">目前網路環境無法通過驗證。如果您正在使用內建 hosts 存取，請注意：CloudFlare 驗證頁面暫不支援透過自訂 hosts 解析，可能導致驗證節點與應用主站解析到不同區域，兩者存取環境不一致，從而造成驗證失敗。此問題暫時無法解決，建議您切換至更「乾淨」的 IP 或網路環境後重試。</string>
     <string name="ssl_handshake_error">SSL 安全連線失敗，可能是系統時間異常、網路被攔截或憑證驗證失敗。請檢查時間設定並切換其他網路環境後重試。</string>
@@ -1302,5 +1334,7 @@
     <string name="keyword_blocked_comment">評論命中封鎖關鍵詞</string>
     <string name="keyword_blocked_detail_title">已封鎖此內容</string>
     <string name="keyword_blocked_back">返回上一頁</string>
-    <string name="keyword_blocked_comments_count">已封鎖 %1$d 則評論</string>
+    <plurals name="keyword_blocked_comments_count">
+        <item quantity="other">已封鎖 %1$d 則評論</item>
+    </plurals>
 </resources>

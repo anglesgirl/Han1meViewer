@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.model.HanimeInfo
@@ -107,7 +108,7 @@ fun VideoGridScreen(
         title = stringResource(titleRes),
         subtitle = {
             Text(
-                text = stringResource(R.string.video_count, items.size),
+                text = pluralStringResource(R.plurals.video_count, items.size, items.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

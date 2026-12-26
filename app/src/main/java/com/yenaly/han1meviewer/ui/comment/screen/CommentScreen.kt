@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -310,8 +311,9 @@ fun CommentScreen(
                                     ) {
                                         if (blockedCommentCount > 0) {
                                             Text(
-                                                text = stringResource(
-                                                    R.string.keyword_blocked_comments_count,
+                                                text = pluralStringResource(
+                                                    R.plurals.keyword_blocked_comments_count,
+                                                    blockedCommentCount,
                                                     blockedCommentCount,
                                                 ),
                                                 style = MaterialTheme.typography.bodySmall,

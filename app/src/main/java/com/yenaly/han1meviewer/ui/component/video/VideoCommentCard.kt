@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -163,7 +164,13 @@ fun VideoCommentCard(
 
                 if (comment.hasMoreReplies && onViewMoreReplies != null) {
                     TextButton(onClick = onViewMoreReplies) {
-                        Text(stringResource(R.string.view_more_replies, comment.replyCount ?: 0))
+                        Text(
+                            pluralStringResource(
+                                R.plurals.view_more_replies,
+                                comment.replyCount ?: 0,
+                                comment.replyCount ?: 0,
+                            )
+                        )
                     }
                 }
             }

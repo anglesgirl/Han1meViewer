@@ -38,7 +38,9 @@
     <string name="related_video_as_tab">相关影片独立标签页</string>
     <string name="related_video_as_tab_summary">开启后播放页在“简介、评论”后新增“相关影片”标签页；平板横屏下标签页移至右侧，播放器垂直居中</string>
     <string name="now_playing">现正播放</string>
-    <string name="view_more_replies">查看 %1$d 条回复</string>
+    <plurals name="view_more_replies">
+        <item quantity="other">查看 %1$d 条回复</item>
+    </plurals>
     <string name="comment_not_found">未发现评论</string>
     <string name="hanime_list">新番列表</string>
     <string name="latest_hanime_list_monthly">%s 里番新番列表</string>
@@ -206,7 +208,9 @@
     <string name="h_keyframe_manage">关键H帧管理</string>
     <string name="when_countdown_remind">何时开始倒计时提醒</string>
     <string name="show_prompt_when_countdown">倒计时显示提示</string>
-    <string name="will_remind_before_d_seconds">将会在 %d 秒前倒计时提醒</string>
+    <plurals name="will_remind_before_d_seconds">
+        <item quantity="other">将会在 %d 秒前倒计时提醒</item>
+    </plurals>
     <string name="shared_h_keyframes_enable">采用共享关键H帧集</string>
     <string name="shared_h_keyframe_manage">共享关键H帧管理</string>
     <string name="shared_h_keyframe_manage_tip">欢迎到 GitHub 上面提交你的关键H帧，如果不会提交，讨论区有教学文档参考</string>
@@ -298,7 +302,9 @@
     <string name="reason_for_download_notification">请同意通知权限，及时收到下载信息！</string>
     <string name="msg_deny_download_notification">进行或完成时不会通知哦</string>
     <string name="at_any_time">随时</string>
-    <string name="which_days">%d天</string>
+    <plurals name="which_days">
+        <item quantity="other">%d天</item>
+    </plurals>
     <string name="last_update_popup_check_time">最近更新弹窗跳出时刻：\n%s</string>
     <string name="no_update_popup_yet">最近还没跳出过更新窗口哦</string>
     <string name="share_to_others_tip">复制以下内容，分享给其他人，可以通过顶部右侧添加按钮来将其存入设备：\n%s</string>
@@ -339,7 +345,9 @@
     <string name="delete_history">删除历史记录</string>
     <string name="sure_to_delete_all_histories">是否将影片观看历史记录全部删除🤔</string>
     <string name="long_press_to_delete_all_histories">长按可以删除历史记录哦，右上角的删除按钮是负责删除全部历史记录的！</string>
-    <string name="watch_history_total_count">共 %1$d 条记录</string>
+    <plurals name="watch_history_total_count">
+        <item quantity="other">共 %1$d 条记录</item>
+    </plurals>
     <string name="watch_history_delete_all_title">清空历史记录</string>
     <string name="watch_history_clear_all">清空</string>
     <string name="watch_history_empty_title">暂无观看历史</string>
@@ -375,8 +383,6 @@
     <string name="interval_must_greater_than_d">间隔太短，必须大于%ds</string>
     <string name="load_reply_failed">加载回复失败了捏</string>
     <string name="send_failed">发送失败！</string>
-    <string name="sending_reply">发表回复中</string>
-    <string name="send_success">发送成功！</string>
     <string name="there_is_a_small_issue">出了点小问题…</string>
     <string name="already_in_queue">在队列中</string>
     <string name="added_to_download_queue">已加入下载队列</string>
@@ -437,7 +443,6 @@
     <string name="download_error_connect">无法连接到下载服务器，请切换网络或稍后重试。</string>
     <string name="download_error_cancelled">下载已暂停。</string>
     <string name="download_error_storage">无法写入下载文件，请检查存储空间、目录权限或重新选择下载目录。</string>
-    <string name="download_error_range_not_supported">服务器不支持从断点位置继续下载，请删除该任务后重新下载。</string>
     <string name="download_error_link_invalid">下载链接已失效或被服务器拒绝，请删除该任务后重新下载。</string>
     <string name="download_error_file_info">无法获取文件大小或下载信息，请稍后重试。</string>
     <string name="custom">自定义</string>
@@ -554,8 +559,12 @@
     <string name="has_cum">您冲了吗</string>
     <string name="checkin_calendar">打卡日历</string>
     <string name="this_month_checkin">本月打卡</string>
-    <string name="days">%1$d 天</string>
-    <string name="counts">%1$d 次</string>
+    <plurals name="days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="counts">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
     <string name="has_cum_days">共射</string>
     <string name="today_checked">今天已打卡：</string>
     <string name="times">次</string>
@@ -577,9 +586,15 @@
     <string name="great_title">表现出色</string>
     <string name="week_streak_title">周连击</string>
     <string name="keep_going_title">继续加油</string>
-    <string name="achievement_desc_top">本月累计 %1$d 次！你就是传说</string>
-    <string name="achievement_desc_days">本月已打卡 %1$d 天，太厉害了</string>
-    <string name="achievement_desc_streak">最长连续 %1$d 天！保持下去</string>
+    <plurals name="achievement_desc_top">
+        <item quantity="other">本月累计 %1$d 次！你就是传说</item>
+    </plurals>
+    <plurals name="achievement_desc_days">
+        <item quantity="other">本月已打卡 %1$d 天，太厉害了</item>
+    </plurals>
+    <plurals name="achievement_desc_streak">
+        <item quantity="other">最长连续 %1$d 天！保持下去</item>
+    </plurals>
     <string name="achievement_desc_keep">坚持就是胜利，继续打卡吧！</string>
     <string name="checkin_tip">长按日期可清除打卡记录</string>
     <string name="forgot_title">忘记打卡了吗？</string>
@@ -587,7 +602,9 @@
     <string name="forgot_confirm">补上打卡</string>
     <string name="forgot_dismiss">不了谢谢</string>
     <string name="suck_back_title">你要吸回去吗？</string>
-    <string name="suck_back_message">%1$s 已经冲了 %2$d 次\n你真的要吸回去吗？😨</string>
+    <plurals name="suck_back_message">
+        <item quantity="other">%1$s 已经冲了 %2$d 次\n你真的要吸回去吗？😨</item>
+    </plurals>
     <string name="suck_back_confirm">吸回去！</string>
     <string name="suck_back_dismiss">算了</string>
     <string name="suck_back_done">已吸回，请重新积累</string>
@@ -627,11 +644,17 @@
     <string name="no_calendar_app">找不到日历应用</string>
     <string name="egg_three">3 次！你是魔鬼吗？👹</string>
     <string name="egg_four">4 次！功力大成！🧘</string>
-    <string name="egg_round">%1$d 次达成！你是传说！👑</string>
+    <plurals name="egg_round">
+        <item quantity="other">%1$d 次达成！你是传说！👑</item>
+    </plurals>
     <string name="nice_title">NICE</string>
     <string name="streak_title">连续达成</string>
-    <string name="egg_god">%1$d 次…你已经超越人类极限了 🫠</string>
-    <string name="egg_nice">%1$d 次！Nice～ 😏</string>
+    <plurals name="egg_god">
+        <item quantity="other">%1$d 次…你已经超越人类极限了 🫠</item>
+    </plurals>
+    <plurals name="egg_nice">
+        <item quantity="other">%1$d 次！Nice～ 😏</item>
+    </plurals>
     <string name="egg_singles">光棍节快乐…今天不冲吗？😢</string>
     <string name="widget_description">手冲打卡小部件，桌面即可签到</string>
     <string name="add_widget">添加桌面小工具</string>
@@ -666,7 +689,9 @@
     <string name="migrate_downloads_progress">迁移进度</string>
     <string name="no_migratable_downloads">私有目录内没有可迁移的下载项</string>
     <string name="migrating_downloads">正在迁移…</string>
-    <string name="migrate_downloads_complete">迁移完成，共 %d 个下载项</string>
+    <plurals name="migrate_downloads_complete">
+        <item quantity="other">迁移完成，共 %d 个下载项</item>
+    </plurals>
     <string name="migrate_requires_directory_title">请先设置自定义下载目录</string>
     <string name="migrate_requires_directory_message">迁移下载项前，需要先设置一个已授权的自定义下载目录（SAF）。请点击「下载路径」选择文件夹并授予访问权限，然后重试。</string>
     <string name="pref_migrate_downloads_title">迁移下载项</string>
@@ -730,8 +755,14 @@
     <string name="load_failed_retry">加载失败，请重试</string>
     <string name="refresh_success">刷新成功</string>
     <string name="refresh_failed">刷新失败</string>
-    <string name="video_count">%d部影片</string>
-    <string name="load_complete_with_pages">加载完毕，共%d页</string>
+    <plurals name="video_count">
+        <item quantity="other">%d部影片</item>
+    </plurals>
+    <plurals name="load_complete_with_pages">
+        <item quantity="other">加载完毕，共%d页</item>
+    </plurals>
+    <string name="enable_gpu_next">启用GPU NEXT渲染器</string>
+    <string name="enable_gpu_next_summary">新版渲染器，可能不稳定 (不支持Anime4K)</string>
     <string name="load_complete">加载完毕！</string>
     <string name="profile_fast">性能优先 (fast)</string>
     <string name="profile_gpu_hq">画质优先 (gpu-hq)</string>
@@ -807,7 +838,6 @@
     <string name="show_watched">显示已观看</string>
     <string name="search_all_results_watched_hidden">当前结果均已观看，已被隐藏</string>
     <string name="search_load_failed_with_reason">加载失败：%1$s</string>
-    <string name="load_failed_with_reason">加载失败：%1$s</string>
     <string name="more">更多</string>
     <string name="announcement">公告</string>
     <string name="announcement_list">公告列表</string>
@@ -817,7 +847,6 @@
     <string name="storage_permission_denied_toast">拒绝后将无法保存下载内容</string>
     <string name="widget_pin_not_supported_manual_add">部分 ROM 不支持引导式添加，请手动添加小组件</string>
     <string name="clarity">清晰度</string>
-    <string name="video_version">版本</string>
     <string name="success_value">成功：%1$s</string>
     <string name="previous_year">上一年</string>
     <string name="next_year">下一年</string>
@@ -878,8 +907,12 @@
     <string name="select_all">全选</string>
     <string name="deselect_all">取消全选</string>
     <string name="move_group">移动分组</string>
-    <string name="confirm_delete_videos">确定要删除 %d 个视频吗？</string>
-    <string name="confirm_move_videos">确定要移动 %1$d 个视频到分组 %2$s 吗？</string>
+    <plurals name="confirm_delete_videos">
+        <item quantity="other">确定要删除 %d 个视频吗？</item>
+    </plurals>
+    <plurals name="confirm_move_videos">
+        <item quantity="other">确定要移动 %1$d 个视频到分组 %2$s 吗？</item>
+    </plurals>
     <string name="cloudflare_ip_block_warning">检测到您的IP归属地为日本，或已被CloudFlare列入黑名单。这并非APP本身的问题，CloudFlare出于安全考虑会定期屏蔽部分高风险IP。建议您尝试切换VPN节点或更换网络环境后重试。</string>
     <string name="cloudflare_network_mismatch">当前网络环境无法通过验证。如果您正在使用内置 hosts 访问，请注意：CloudFlare 验证页面暂不支持通过自定义 hosts 解析，可能导致验证节点与应用主站解析到不同区域，两者访问环境不一致，从而造成验证失败。此问题目前无法解决，建议您切换至更“干净”的 IP 或网络环境后重试。</string>
     <string name="ssl_handshake_error">SSL 安全连接失败，可能是系统时间异常、网络被拦截或证书验证失败。请检查时间设置并切换其他网络环境后重试。</string>
@@ -1259,5 +1292,7 @@
     <string name="keyword_blocked_comment">评论命中屏蔽关键词</string>
     <string name="keyword_blocked_detail_title">已屏蔽此内容</string>
     <string name="keyword_blocked_back">返回上一页</string>
-    <string name="keyword_blocked_comments_count">已屏蔽 %1$d 条评论</string>
+    <plurals name="keyword_blocked_comments_count">
+        <item quantity="other">已屏蔽 %1$d 条评论</item>
+    </plurals>
 </resources>

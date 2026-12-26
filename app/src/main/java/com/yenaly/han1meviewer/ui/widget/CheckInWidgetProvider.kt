@@ -80,10 +80,21 @@ class CheckInWidgetProvider : AppWidgetProvider() {
 
         val views = RemoteViews(c.packageName, R.layout.checkin_widget)
 
-        views.setTextViewText(R.id.tv_today, c.getString(R.string.counts, today))
+        views.setTextViewText(
+            R.id.tv_today,
+            c.resources.getQuantityString(R.plurals.counts, today, today)
+        )
         views.setTextViewText(R.id.tv_today_label, c.getString(R.string.widget_today_label))
-        views.setTextViewText(R.id.tv_month_stats, "${c.getString(R.string.days, days)} / ${c.getString(R.string.counts, total)}")
-        views.setTextViewText(R.id.tv_streak, "${c.getString(R.string.best_streak)} ${c.getString(R.string.days, best)}")
+        views.setTextViewText(
+            R.id.tv_month_stats,
+            "${c.resources.getQuantityString(R.plurals.days, days, days)} / " +
+                    c.resources.getQuantityString(R.plurals.counts, total, total)
+        )
+        views.setTextViewText(
+            R.id.tv_streak,
+            "${c.getString(R.string.best_streak)} " +
+                    c.resources.getQuantityString(R.plurals.days, best, best)
+        )
         views.setTextViewText(R.id.btn_checkin, c.getString(R.string.checkin))
 
         val ci = Intent(c, CheckInWidgetProvider::class.java).apply {
