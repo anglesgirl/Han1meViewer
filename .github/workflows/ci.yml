@@ -69,7 +69,7 @@ jobs:
           HA1_VERSION_SOURCE: ${{ inputs.version_source || 'ci' }}
 
       - name: Upload APK Zip
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: app-release-${{ github.sha }}
           path: app/build/outputs/apk/release/Han1meViewer-v*.apk
