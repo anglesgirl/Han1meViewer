@@ -654,18 +654,20 @@ Room 主要用于：
 
 管理端链路：
 
-- `HanimeAnnouncementManager.html` 是基于 Firebase Web SDK 的管理页面。
-- 页面通过 `firebaseConfig` 连接到项目对应的 Realtime Database。
-- 页面使用 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD` 登录 Firebase Auth。
-- 登录成功后读取 `announcements` 节点并渲染为表格。
-- 页面支持新增、编辑、启用、停用和删除公告。
+- `HanimeAnnouncementManager.html` 是基于 Firebase Web SDK（compat 8.x）的单文件管理页面，无构建步骤，可直接打开或由静态服务器托管。
+- 页面通过文件最顶部 `<head>` 内的 `firebaseConfig` 连接项目对应的 Realtime Database；源码中不保存管理员账号密码。
+- 登录由页面内的 Firebase Auth 邮箱/密码表单完成，会话由 Auth SDK 持久化，顶栏可退出；页面通过 `getIdTokenResult().claims.isAdmin` 给出权限提示，最终约束仍是 Realtime Database 规则。
+- 登录后通过 `ref('announcements').on('value', …)` 实时监听并渲染为卡片列表；支持搜索、状态筛选、排序、预览、新增、编辑、启用、停用和删除。
+- 新增 / 编辑使用原生 `<dialog>` 表单：标题与正文必填，图片 URL 仅接受 http(s) 并带实时预览，优先级为 0–5 的整数；可选文本留空写为 `null`（RTDB 会移除字段）；有未保存修改时关闭需确认；写入失败保留输入并给出原因。
+- 数据一律通过 DOM API（`textContent` / `createElement`）渲染，不拼接 `innerHTML`。
 
 管理员权限：
 
 - `PermitAdmin.py` 使用 Firebase Admin SDK 给指定 UID 写入 `isAdmin: true` 自定义声明。
 - 该脚本依赖本地 `serviceAccountKey.json`。
 - 运行前需要安装 `firebase-admin`，并填写目标用户 UID。
-- 该自定义声明用于管理端权限校验。
+- 该自定义声明用于管理端权限提示；实际的读写权限由 Realtime Database 规则决定。
+- 生产规则：App 端不登录 Firebase Auth，`announcements` 的 `.read` 需保持可读；`.write` 仅允许 `auth != null && auth.token.isAdmin === true`，不能用 `auth != null` 作为写权限边界。部署与验收清单见 `docs/HanimeAnnouncementManagerWebUI/DEPLOY.md`。
 
 公告字段约定：
 
@@ -680,10 +682,10 @@ Room 主要用于：
 
 实现约定：
 
-- 公告数据应兼容部分字段缺失的情况。
-- 管理端更新公告时会刷新 `timestamp`，便于前端显示最新时间。
-- 停用公告时只更新 `isActive`，删除则直接移除节点。
-- 后续如果新增公告字段，需要同步更新 `Announcement` 模型、管理端表单和展示弹窗。
+- 公告数据应兼容部分字段缺失的情况（应用侧与管理端都做缺省处理）。
+- 管理端新增 / 编辑公告时会刷新 `timestamp`（秒），便于前端显示最新时间。
+- 启用 / 停用公告时只更新 `isActive`，不刷新 `timestamp`；删除则直接移除节点。
+- 后续如果新增公告字段，需要同步更新 `Announcement` 模型、管理端表单、管理端预览和展示弹窗。
 
 ## 14. 设置体系与偏好存储
 
