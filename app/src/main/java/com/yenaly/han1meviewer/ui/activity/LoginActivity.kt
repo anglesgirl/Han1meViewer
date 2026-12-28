@@ -634,7 +634,7 @@ $hcaptchaReplacements
         }
         DiagLog.log("glogin", "docstart registered=$registered")
         loginProxy = proxy
-        Log.i(TAG, "load ${proxy.baseUrl}/login -> https://$targetHostOf(proxy)/login")
+        Log.i(TAG, "load " + proxy.baseUrl + "/login -> https://" + targetHostOf(proxy) + "/login")
         view.loadUrl("${proxy.baseUrl}/login")
     }
 
