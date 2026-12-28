@@ -340,7 +340,7 @@ fun NetworkSettingsRouteScreen() {
         InfoDialog(
             visible = true,
             title = stringResource(R.string.warning),
-            message = stringResource(R.string.mpv_socks5_warning),
+            message = stringResource(R.string.socks5_proxy_warning),
             onConfirm = { dialog = null },
         )
     }

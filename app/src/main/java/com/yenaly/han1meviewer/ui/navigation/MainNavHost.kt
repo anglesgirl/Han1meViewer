@@ -61,7 +61,6 @@ import com.yenaly.han1meviewer.ui.navigation.settings.SettingsCategory
 import com.yenaly.han1meviewer.ui.navigation.settings.SettingsCategoryRoute
 import com.yenaly.han1meviewer.ui.settings.SettingsCategoryRouteScreen
 import com.yenaly.han1meviewer.ui.library.screen.ContentLibraryScreen
-import com.yenaly.han1meviewer.ui.navigation.settings.MpvPlayerSettingsRoute
 import com.yenaly.han1meviewer.ui.navigation.settings.SettingsDestinationSpec
 import com.yenaly.han1meviewer.ui.navigation.settings.SettingsHomeRouteScreen
 import com.yenaly.han1meviewer.ui.navigation.settings.SettingsScaffold
@@ -75,7 +74,6 @@ import com.yenaly.han1meviewer.ui.subscription.SubscriptionRouteScreen
 import com.yenaly.han1meviewer.ui.video.VideoRouteScreen
 import com.yenaly.han1meviewer.ui.yearinreview.YearInReviewRouteScreen
 import com.yenaly.han1meviewer.ui.notification.NotificationRouteScreen
-import com.yenaly.han1meviewer.ui.settings.MpvPlayerSettingsRouteScreen
 import com.yenaly.han1meviewer.util.analytics.HAnalytics
 import kotlinx.serialization.json.Json
 

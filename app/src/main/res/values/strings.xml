@@ -1412,4 +1412,15 @@
     <string name="browser_login_hint">已在瀏覽器開啟Google登入；完成後請用手動錄入cookies帶回登入狀態</string>
     <string name="open_in_browser_failed">找不到可用的瀏覽器</string>
     <string name="video_version">版本</string>
+    <string name="no_exportable_files">私有路徑內無可導出檔案</string>
+    <string name="confirm_import">是否進行導出？</string>
+    <string name="import_warning">導出中請勿關閉 APP，以免造成檔案損壞！</string>
+    <string name="import_complete">導出完成，共計%d個</string>
+    <string name="specify_path_first">請先指定一個路徑</string>
+    <string name="path_permission_message">目前使用應用內部儲存目錄或自訂路徑為空或權限遺失</string>
+    <string name="import_progress">導出進度</string>
+    <string name="importing">正在導出…</string>
+    <string name="pref_export_downloads_title">導出下載項</string>
+    <string name="pref_export_downloads_summary">導出私有下載目錄中的所有下載項到自訂目錄</string>
+    <string name="socks5_proxy_warning">注意：SOCKS5 代理僅對支援代理的請求生效，播放器等直連請求可能不走代理而播放失敗</string>
 </resources>

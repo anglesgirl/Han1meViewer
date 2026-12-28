@@ -371,7 +371,7 @@ fun RenderVideoCommentContent(
             onViewMoreReplies = { comment ->
                 val replyTargetId = comment.replyTargetIdOrNull
                 if (replyTargetId == null) {
-                    GlobalToasts.show(smallIssueText)
+                    GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
                     return@CommentScreen
                 }
                 childCommentId = replyTargetId
@@ -381,7 +381,7 @@ fun RenderVideoCommentContent(
             onComposeComment = {
                 viewModel.currentUserId?.let { id ->
                     viewModel.postComment(id, videoCode, VIDEO_COMMENT_PREFIX, it)
-                } ?: GlobalToasts.show(smallIssueText)
+                } ?: GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
             },
             onLoadMore = { viewModel.loadMoreComments() },
             initialFirstVisibleItemIndex = commentUiState.firstVisibleItemIndex,

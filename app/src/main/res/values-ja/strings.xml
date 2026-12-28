@@ -1317,4 +1317,15 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="browser_login_hint">ブラウザでGoogleログインを開きました。完了後は手動でCookieを入力してログイン状態を持ち帰ってください</string>
     <string name="open_in_browser_failed">利用可能なブラウザが見つかりません</string>
     <string name="video_version">バージョン</string>
+    <string name="no_exportable_files">プライベートパス内にエクスポート可能ファイルなし</string>
+    <string name="confirm_import">エクスポートしますか？</string>
+    <string name="import_warning">エクスポート中はAPPを閉じないで！ファイル破損の原因に！</string>
+    <string name="import_complete">エクスポート完了、計%d個</string>
+    <string name="specify_path_first">まずパスを指定</string>
+    <string name="path_permission_message">現在アプリ内部ストレージまたはカスタムパスが空、または権限消失</string>
+    <string name="import_progress">エクスポート進捗</string>
+    <string name="importing">エクスポート中…</string>
+    <string name="pref_export_downloads_title">ダウンロード項目エクスポート</string>
+    <string name="pref_export_downloads_summary">プライベートダウンロードディレクトリ内の全ダウンロード項目をカスタムディレクトリにエクスポート</string>
+    <string name="socks5_proxy_warning">注意：SOCKS5 プロキシはプロキシ対応リクエストにのみ適用されます。プレーヤー等の直接接続では失敗する場合があります</string>
 </resources>
