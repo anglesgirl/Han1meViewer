@@ -656,8 +656,7 @@ $hcaptchaReplacements
 
     /**
      * 注册文档开始脚本并在代理就绪后加载登录页。文档开始脚本须在导航前
-     * 注册；URL pattern 须为 scheme://host/* 格式（androidx.webkit 文档示例
-     * *://*.example.com/*），旧写法不匹配任何 URL 会永不运行。
+     * 注册；URL pattern 须为通配 scheme 加 host 加路径的格式，旧写法不匹配任何 URL 会永不运行。
      * efc6e7df 真机日志：docstart registered=false（该设备 WebView 不支持
      * DOCUMENT_START_SCRIPT），故以 onPageStarted/onPageFinished 回退注入
      * 为准，并由 onPageFinished 的 rewrite probe 探针在日志中确认存活。
