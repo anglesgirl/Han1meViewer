@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,11 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.R
+import com.yenaly.han1meviewer.logic.filter.applyKeywordDisplayFilter
 import com.yenaly.han1meviewer.logic.model.HanimeInfo
-import com.yenaly.han1meviewer.ui.component.video.VideoCardItem
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyRow
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.ui.component.preview.fakeHomePageVideos
+import com.yenaly.han1meviewer.ui.component.video.VideoCardItem
 import com.yenaly.han1meviewer.ui.component.video.rememberCardResponsiveWidth
 import com.yenaly.han1meviewer.ui.theme.SpacingLarge
 import com.yenaly.han1meviewer.ui.theme.SpacingNormal
@@ -75,8 +78,11 @@ fun CategoryRow(
             )
         }
 
-        val uniqueVideos = videos.distinctBy { it.videoCode }
-        val (cardWidth, _) = rememberCardResponsiveWidth()
+        val contentFilter = rememberContentFilter()
+        val uniqueVideos = remember(videos, contentFilter) {
+            videos.distinctBy { it.videoCode }.applyKeywordDisplayFilter(contentFilter)
+        }
+        val [cardWidth, _] = rememberCardResponsiveWidth()
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(SpacingNormal),
@@ -87,6 +93,7 @@ fun CategoryRow(
                     modifier = Modifier.width(cardWidth),
                     videoItem = video,
                     isHorizontalCard = true,
+                    isKeywordBlocked = contentFilter.matchesTitle(video.title),
                     onClickVideosItem = onVideoClick,
                     onLongClickVideosItem = onVideoLongClick
                 )

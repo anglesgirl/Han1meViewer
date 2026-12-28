@@ -40,7 +40,7 @@ android {
         applicationId = "com.yenaly.han1meviewer.ech"
         minSdk = property("min.sdk")?.toString()?.toIntOrNull()
         targetSdk = property("target.sdk")?.toString()?.toIntOrNull()
-        val (code, name) = createVersion(major = 1, minor = 7, patch = 1)
+        val (code, name) = createVersion(major = 1, minor = 7, patch = 5)
         versionCode = code
         versionName = name
 
@@ -67,6 +67,7 @@ android {
         abi {
             isEnable = (gradle.startParameter.taskRequests.toString().contains("Release"))
             reset()
+            //noinspection ChromeOsAbiSupport
             include("arm64-v8a")
             isUniversalApk = false
         }
@@ -96,7 +97,7 @@ android {
     }
     buildFeatures {
         buildConfig = true
-        compose  =  true
+        compose = true
     }
     androidResources {
         // 只打包应用自身支持的语言（默认繁中在无修饰符的 values/ 中，始终保留）。

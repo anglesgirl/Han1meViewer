@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
     <string name="home_page">主页</string>
     <string name="latest_hanime">最新里番</string>
     <string name="latest_upload">最新上传</string>
@@ -33,12 +34,39 @@
     <string name="expand">展开</string>
     <string name="series_video">系列影片</string>
     <string name="auto_play_next">自动续播</string>
+    <string name="reverse_series_order">倒序</string>
     <string name="related_video">相关影片</string>
     <string name="related_video_as_tab">相关影片独立标签页</string>
     <string name="related_video_as_tab_summary">开启后播放页在“简介、评论”后新增“相关影片”标签页；平板横屏下标签页移至右侧，播放器垂直居中</string>
     <string name="now_playing">现正播放</string>
-    <string name="view_more_replies">查看 %1$d 条回复</string>
+    <plurals name="view_more_replies">
+        <item quantity="other">查看 %1$d 条回复</item>
+    </plurals>
     <string name="comment_not_found">未发现评论</string>
+    <string name="my_comments_and_replies">我的评论与回复</string>
+    <string name="my_comments_desc">查看已发表的评论与回复</string>
+    <string name="comment_filter_all">全部</string>
+    <string name="comment_filter_comments">评论</string>
+    <string name="comment_filter_replies">回复</string>
+    <string name="no_comment_history">尚未发表评论或回复</string>
+    <string name="comment_target_not_found">找不到这条评论，可能已被删除</string>
+    <string name="notifications">通知</string>
+    <string name="notification_filter_unread">未读</string>
+    <string name="notification_filter_replies">评论与回复</string>
+    <string name="notification_filter_likes">赞好与订阅</string>
+    <string name="notification_filter_system">系统</string>
+    <string name="no_notifications">暂无通知</string>
+    <string name="no_system_notifications">目前没有系统通知</string>
+    <string name="notifications_with_unread">通知，%1$s 条未读</string>
+    <string name="profile_with_unread">我的，%1$s 条未读</string>
+    <string name="notification_read_failed">标记已读失败，请稍后重试</string>
+    <string name="mark_all_read">全部已读</string>
+    <string name="mark_all_read_title">全部标为已读？</string>
+    <string name="mark_all_read_message">这会把当前所有未读通知标为已读，且无法撤销。</string>
+    <string name="all_notifications_read">已将全部通知标为已读</string>
+    <string name="mark_all_read_failed">部分通知标记失败，请稍后重试</string>
+    <string name="notification_type_like">点赞</string>
+    <string name="notification_type_reply">回复</string>
     <string name="hanime_list">新番列表</string>
     <string name="latest_hanime_list_monthly">%s 里番新番列表</string>
     <string name="preview_page_updating_getchu_hint">暂无新番预告，可先查看 Getchu 新番预告。Getchu 可能需要 VPN 才能正常访问。</string>
@@ -137,7 +165,7 @@
     <string name="downloading_update_percent">正在下载更新 %d%%</string>
     <string name="update_download_failed">更新下载失败</string>
     <string name="update_download_failed_unknown">更新下载失败，请稍后重试或前往 GitHub Releases 手动下载。</string>
-    <!-- 更新模块的具体错误原因：用于取代过去一律显示的「更新失败」 -->
+
     <string name="update_error_rate_limited">GitHub 的请求次数已达上限，暂时无法检查更新，请稍后再试（或在 GitHub Releases 页面手动下载）。</string>
     <string name="update_error_bad_credentials">检查更新失败：内置的 GitHub 访问令牌无效或已过期，请前往 GitHub Releases 页面手动下载。</string>
     <string name="update_error_forbidden">检查更新失败：访问 GitHub 更新接口的权限不足（可能是构建产物权限已回收），请前往 GitHub Releases 页面手动下载。</string>
@@ -205,7 +233,9 @@
     <string name="h_keyframe_manage">关键H帧管理</string>
     <string name="when_countdown_remind">何时开始倒计时提醒</string>
     <string name="show_prompt_when_countdown">倒计时显示提示</string>
-    <string name="will_remind_before_d_seconds">将会在 %d 秒前倒计时提醒</string>
+    <plurals name="will_remind_before_d_seconds">
+        <item quantity="other">将会在 %d 秒前倒计时提醒</item>
+    </plurals>
     <string name="shared_h_keyframes_enable">采用共享关键H帧集</string>
     <string name="shared_h_keyframe_manage">共享关键H帧管理</string>
     <string name="shared_h_keyframe_manage_tip">欢迎到 GitHub 上面提交你的关键H帧，如果不会提交，讨论区有教学文档参考</string>
@@ -262,66 +292,6 @@
     <string name="use_built_in_hosts_summary">应用提供的主机到 IP 的映射\n若已设定自定义 Hosts，则优先使用\nVPN？那是什么？</string>
     <string name="use_backup_media_cdn">使用备用媒体 CDN</string>
     <string name="use_backup_media_cdn_summary">将图片与视频的CDN主机替换为备选，解决部分网络下主要CDN不可用的问题。</string>
-    <string name="media_cdn_region">媒体 CDN 节点</string>
-    <string name="media_cdn_region_auto">自动（系统 DNS）</string>
-    <string name="media_cdn_latency_timeout">超时</string>
-    <string name="media_cdn_resolving">正在用阿里云解析 vdownload.hembed.com…</string>
-    <string name="media_cdn_resolved">阿里云解析到 %1$d 个 IP：</string>
-    <string name="media_cdn_resolve_failed">阿里云解析失败：%1$s</string>
-    <string name="media_cdn_resolve_empty">阿里云解析未返回 IP，请重试</string>
-    <string name="media_cdn_retest">重新测速</string>
-    <string name="media_cdn_fastest">最快</string>
-    <string name="media_cdn_tab_aliyun">阿里云当前 IP</string>
-    <string name="media_cdn_tab_builtin">内置 IP 池 %1$d</string>
-    <string name="media_cdn_filter_all">全部</string>
-    <string name="media_cdn_filter_reachable">可达</string>
-    <string name="media_cdn_filter_ipv4">IPv4</string>
-    <string name="media_cdn_filter_ipv6">IPv6</string>
-    <string name="media_cdn_filter_all_regions">全部地域</string>
-    <string name="media_cdn_builtin_shown">显示 %1$d / %2$d（TCP 443 测速，可达按延迟排序）</string>
-    <string name="media_cdn_refresh_pool">刷新池（查当前 DoH 补新 IP）</string>
-    <string name="media_cdn_refreshing_pool">刷新中…</string>
-    <string name="media_cdn_manual_fill">补填单个 IP</string>
-    <string name="media_cdn_manual_collapse">收起补填</string>
-    <string name="media_cdn_manual_ip_label">IP 地址</string>
-    <string name="media_cdn_manual_test">测速</string>
-    <string name="media_cdn_manual_testing">测速中…</string>
-    <string name="media_cdn_manual_reachable">%1$s · %2$dms 可达</string>
-    <string name="media_cdn_manual_unreachable">%1$s · 不可达</string>
-    <string name="media_cdn_stop">停止</string>
-    <string name="media_cdn_scope_note">仅对 vdownload.hembed.com / 备用 CDN77 域名生效，SNI 与证书不变；手动 IP 失效时自动尝试正常解析结果兜底。</string>
-    <string name="media_cdn_current_manual">当前手动固定：%1$s（来源：%2$s）</string>
-    <string name="media_cdn_current_auto">当前自动最快：%1$s %2$s</string>
-    <string name="media_cdn_current_pinned">当前指定：%1$s</string>
-    <string name="media_cdn_current_none">当前未指定，走正常 DNS 解析</string>
-    <string name="network_group_site">站点</string>
-    <string name="network_group_media">媒体</string>
-    <string name="network_group_diag">诊断</string>
-    <string name="custom_mirror_site_short">自定义镜像站，未启用时走默认域名</string>
-    <string name="use_backup_media_cdn_short">换用备用媒体 CDN 主机</string>
-    <string name="diag_log_short">记录网络与播放耗时，默认关闭</string>
-    <string name="use_built_in_hosts_short">应用内置的主机映射</string>
-    <string name="media_cdn_group_video">视频（cdn2020.com）</string>
-    <string name="media_cdn_group_image">图片（hembed）</string>
-    <string name="media_cdn_group_hembed">媒体节点（hembed）</string>
-    <string name="media_cdn_degraded_note">该站视频 IP 池尚未收集完成，暂用自动解析。</string>
-    <string name="media_cdn_re_resolve">重新解析</string>
-    <string name="media_cdn_summary_two">视频：%1$s；图片：%2$s</string>
-    <string name="media_cdn_summary_auto_only">自动：%1$s</string>
-    <string name="media_cdn_quick_title">选择更快的媒体节点</string>
-    <string name="media_cdn_quick_subtitle">当前站点：%1$s</string>
-    <string name="media_cdn_quick_last">上次</string>
-    <string name="media_cdn_quick_auto_fastest">自动（最快）</string>
-    <string name="media_cdn_quick_more">更多节点 ›</string>
-    <string name="media_cdn_quick_skip">跳过</string>
-    <string name="media_cdn_quick_testing">测速中…</string>
-    <string name="media_cdn_quick_testing_progress">全量测速中… %1$d/%2$d</string>
-    <string name="media_cdn_more_actions">更多</string>
-    <string name="diag_log">诊断日志</string>
-    <string name="diag_log_summary">记录网络与播放流程（含每步耗时），用于排查加载慢或加载失败。默认关闭。</string>
-    <string name="share_diag_log">分享诊断日志</string>
-    <string name="share_diag_log_summary">把诊断日志文件分享出去，方便排查问题。</string>
-    <string name="diag_log_empty">还没有诊断日志：请先打开诊断日志开关，再操作一次。</string>
     <string name="custom_hosts">自定义 Hosts</string>
     <string name="custom_hosts_format">多个 IP 以逗号分隔，如 1.2.3.4,5.6.7.8</string>
     <string name="custom_hosts_empty_summary">未设定（使用内置映射）</string>
@@ -352,7 +322,9 @@
     <string name="reason_for_download_notification">请同意通知权限，及时收到下载信息！</string>
     <string name="msg_deny_download_notification">进行或完成时不会通知哦</string>
     <string name="at_any_time">随时</string>
-    <string name="which_days">%d天</string>
+    <plurals name="which_days">
+        <item quantity="other">%d天</item>
+    </plurals>
     <string name="last_update_popup_check_time">最近更新弹窗跳出时刻：\n%s</string>
     <string name="no_update_popup_yet">最近还没跳出过更新窗口哦</string>
     <string name="share_to_others_tip">复制以下内容，分享给其他人，可以通过顶部右侧添加按钮来将其存入设备：\n%s</string>
@@ -393,7 +365,9 @@
     <string name="delete_history">删除历史记录</string>
     <string name="sure_to_delete_all_histories">是否将影片观看历史记录全部删除🤔</string>
     <string name="long_press_to_delete_all_histories">长按可以删除历史记录哦，右上角的删除按钮是负责删除全部历史记录的！</string>
-    <string name="watch_history_total_count">共 %1$d 条记录</string>
+    <plurals name="watch_history_total_count">
+        <item quantity="other">共 %1$d 条记录</item>
+    </plurals>
     <string name="watch_history_delete_all_title">清空历史记录</string>
     <string name="watch_history_clear_all">清空</string>
     <string name="watch_history_empty_title">暂无观看历史</string>
@@ -429,8 +403,6 @@
     <string name="interval_must_greater_than_d">间隔太短，必须大于%ds</string>
     <string name="load_reply_failed">加载回复失败了捏</string>
     <string name="send_failed">发送失败！</string>
-    <string name="sending_reply">发表回复中</string>
-    <string name="send_success">发送成功！</string>
     <string name="there_is_a_small_issue">出了点小问题…</string>
     <string name="already_in_queue">在队列中</string>
     <string name="added_to_download_queue">已加入下载队列</string>
@@ -491,7 +463,6 @@
     <string name="download_error_connect">无法连接到下载服务器，请切换网络或稍后重试。</string>
     <string name="download_error_cancelled">下载已暂停。</string>
     <string name="download_error_storage">无法写入下载文件，请检查存储空间、目录权限或重新选择下载目录。</string>
-    <string name="download_error_range_not_supported">服务器不支持从断点位置继续下载，请删除该任务后重新下载。</string>
     <string name="download_error_link_invalid">下载链接已失效或被服务器拒绝，请删除该任务后重新下载。</string>
     <string name="download_error_file_info">无法获取文件大小或下载信息，请稍后重试。</string>
     <string name="custom">自定义</string>
@@ -558,6 +529,10 @@
     <string name="default_video_quilty">默认分辨率</string>
     <string name="my_subscribe">我的订阅</string>
     <string name="subscribed_artists_count">已关注作者（%1$d）</string>
+    <string name="special_follow">特别关注</string>
+    <string name="special_follow_added">已设为特别关注</string>
+    <string name="special_follow_removed">已取消特别关注</string>
+    <string name="special_follow_help">长按已关注作者的头像，即可设为「特别关注」；再次长按可取消。\n\n特别关注的作者会显示图钉图标，并置顶排在列表最前面。\n\n此标记仅保存在本机，不会改变网站上的关注状态。</string>
     <string name="swipe_more">向右滑动</string>
     <string name="my_account">我的</string>
     <string name="account_profile">账号资料</string>
@@ -578,11 +553,6 @@
     <string name="changing">更改中…</string>
     <string name="title_activity_manual_cookies">手动录入cookies</string>
     <string name="manual_input_cookies">手动录入cookies</string>
-    <string name="open_in_browser_login">在浏览器中打开登录</string>
-    <string name="back_to_page">返回页面</string>
-    <string name="webview_load_error_hint">页面加载失败。若网络无法直连，请改用浏览器打开登录；完成后可用手动录入 cookies 带回登录状态。</string>
-    <string name="browser_login_hint">已在浏览器打开 Google 登录；完成后请用手动录入 cookies 带回登录状态</string>
-    <string name="open_in_browser_failed">找不到可用的浏览器</string>
     <string name="import_cookies_intro">此种导入方式也可以缓解因cloudflare引起的登录拦截\n1.在网页版登录之后，想办法获取Cookies，只要你能获取到，手机和电脑都行。\n2.格式大概如图所示，注意！头尾不应包含双引号，并且不应是格式化后的Cookies序列。\n使用“手动导入”按钮的导入。\n如果导入完成之后刷新页面还是显示未登陆的状态，那就检查你的Cookies。</string>
     <string name="cookies_import_desc">引导图示</string>
     <string name="cookies_import_title">如何导入</string>
@@ -609,8 +579,12 @@
     <string name="has_cum">您冲了吗</string>
     <string name="checkin_calendar">打卡日历</string>
     <string name="this_month_checkin">本月打卡</string>
-    <string name="days">%1$d 天</string>
-    <string name="counts">%1$d 次</string>
+    <plurals name="days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="counts">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
     <string name="has_cum_days">共射</string>
     <string name="today_checked">今天已打卡：</string>
     <string name="times">次</string>
@@ -632,9 +606,15 @@
     <string name="great_title">表现出色</string>
     <string name="week_streak_title">周连击</string>
     <string name="keep_going_title">继续加油</string>
-    <string name="achievement_desc_top">本月累计 %1$d 次！你就是传说</string>
-    <string name="achievement_desc_days">本月已打卡 %1$d 天，太厉害了</string>
-    <string name="achievement_desc_streak">最长连续 %1$d 天！保持下去</string>
+    <plurals name="achievement_desc_top">
+        <item quantity="other">本月累计 %1$d 次！你就是传说</item>
+    </plurals>
+    <plurals name="achievement_desc_days">
+        <item quantity="other">本月已打卡 %1$d 天，太厉害了</item>
+    </plurals>
+    <plurals name="achievement_desc_streak">
+        <item quantity="other">最长连续 %1$d 天！保持下去</item>
+    </plurals>
     <string name="achievement_desc_keep">坚持就是胜利，继续打卡吧！</string>
     <string name="checkin_tip">长按日期可清除打卡记录</string>
     <string name="forgot_title">忘记打卡了吗？</string>
@@ -642,7 +622,9 @@
     <string name="forgot_confirm">补上打卡</string>
     <string name="forgot_dismiss">不了谢谢</string>
     <string name="suck_back_title">你要吸回去吗？</string>
-    <string name="suck_back_message">%1$s 已经冲了 %2$d 次\n你真的要吸回去吗？😨</string>
+    <plurals name="suck_back_message">
+        <item quantity="other">%1$s 已经冲了 %2$d 次\n你真的要吸回去吗？😨</item>
+    </plurals>
     <string name="suck_back_confirm">吸回去！</string>
     <string name="suck_back_dismiss">算了</string>
     <string name="suck_back_done">已吸回，请重新积累</string>
@@ -682,11 +664,17 @@
     <string name="no_calendar_app">找不到日历应用</string>
     <string name="egg_three">3 次！你是魔鬼吗？👹</string>
     <string name="egg_four">4 次！功力大成！🧘</string>
-    <string name="egg_round">%1$d 次达成！你是传说！👑</string>
+    <plurals name="egg_round">
+        <item quantity="other">%1$d 次达成！你是传说！👑</item>
+    </plurals>
     <string name="nice_title">NICE</string>
     <string name="streak_title">连续达成</string>
-    <string name="egg_god">%1$d 次…你已经超越人类极限了 🫠</string>
-    <string name="egg_nice">%1$d 次！Nice～ 😏</string>
+    <plurals name="egg_god">
+        <item quantity="other">%1$d 次…你已经超越人类极限了 🫠</item>
+    </plurals>
+    <plurals name="egg_nice">
+        <item quantity="other">%1$d 次！Nice～ 😏</item>
+    </plurals>
     <string name="egg_singles">光棍节快乐…今天不冲吗？😢</string>
     <string name="widget_description">手冲打卡小部件，桌面即可签到</string>
     <string name="add_widget">添加桌面小工具</string>
@@ -710,20 +698,24 @@
     <string name="no_directory_selected">未选择目录，未作变更</string>
     <string name="select_download_folder">选择您的下载文件夹</string>
     <string name="select_folder_message">使用系统文件选择器指定一个文件夹：\n\n✓ 自主选择存储位置\n✓ 下载文件永久保存\n✓ 方便与其他应用共享\n✓ 卸载应用不影响文件\n✓ 支持断点续传\n\n请勿移动、重命名或撤销该文件夹权限，否则需要重新选择目录。建议选择 Downloads 下的新建目录或自定义文件夹。</string>
+    <string name="saf_mode_warning_title">SAF 模式提示</string>
+    <string name="saf_mode_warning">注意：SAF（存储访问框架）模式受 Android 系统限制，视频需经系统文档提供器读取，加载速度会比应用私有目录慢。</string>
     <string name="restore_default_path">恢复默认存储路径</string>
     <string name="restore_default_message">确定要恢复为应用内部存储吗？\n\n● 当前下载的文件不会被移动\n● 后续下载将保存到应用内部\n● 应用卸载后文件将被清除\n● 选择外部路径后，可以使用文件迁移功能移出</string>
     <string name="default_path_restored">已恢复默认存储路径</string>
     <string name="understood">明白了</string>
-    <string name="confirm_import">是否进行导出？</string>
-    <string name="import_warning">导出中请勿关闭 APP，以免造成文件损坏！</string>
-    <string name="import_progress">导出进度</string>
-    <string name="no_exportable_files">私有路径内无可导出文件</string>
-    <string name="importing">正在导出…</string>
-    <string name="import_complete">导出完成，共计%d个</string>
-    <string name="specify_path_first">请先指定一个路径</string>
-    <string name="path_permission_message">目前使用应用内部存储目录或自定义路径为空或权限丢失</string>
-    <string name="pref_export_downloads_title">导出下载项</string>
-    <string name="pref_export_downloads_summary">导出私有下载目录中的所有下载项到自定义目录</string>
+    <string name="confirm_migrate_downloads">开始迁移下载项？</string>
+    <string name="migrate_downloads_warning">应用私有目录中的下载项将迁移至当前自定义下载目录。\n\n迁移过程中请勿关闭 APP，以免造成文件损坏！</string>
+    <string name="migrate_downloads_progress">迁移进度</string>
+    <string name="no_migratable_downloads">私有目录内没有可迁移的下载项</string>
+    <string name="migrating_downloads">正在迁移…</string>
+    <plurals name="migrate_downloads_complete">
+        <item quantity="other">迁移完成，共 %d 个下载项</item>
+    </plurals>
+    <string name="migrate_requires_directory_title">请先设置自定义下载目录</string>
+    <string name="migrate_requires_directory_message">迁移下载项前，需要先设置一个已授权的自定义下载目录（SAF）。请点击「下载路径」选择文件夹并授予访问权限，然后重试。</string>
+    <string name="pref_migrate_downloads_title">迁移下载项</string>
+    <string name="pref_migrate_downloads_summary">将应用私有目录中的下载项迁移至自定义下载目录</string>
     <string name="save_failed_title">保存失败</string>
     <string name="save_failed_message">由于外部存储权限或其他原因，视频信息文件保存失败。\n已自动切换到应用私有路径。\n如果你是卸载重新安装的应用可尝试清理Download/Han1meViewer目录后在设置切换下载位置再试，否则将继续使用私有目录，并请在卸载或清除数据之前移出文件！</string>
     <string name="whats_wrong_with_him">你觉得他咋了？</string>
@@ -783,9 +775,15 @@
     <string name="load_failed_retry">加载失败，请重试</string>
     <string name="refresh_success">刷新成功</string>
     <string name="refresh_failed">刷新失败</string>
-    <string name="video_count">%d部影片</string>
-    <string name="load_complete_with_pages">加载完毕，共%d页</string>
-    <string name="load_complete">加载完毕！</string>
+    <plurals name="video_count">
+        <item quantity="other">%d部影片</item>
+    </plurals>
+    <plurals name="reply_count">
+        <item quantity="other">共 %d 条回复</item>
+    </plurals>
+    <plurals name="load_complete_with_pages">
+        <item quantity="other">加载完毕，共%d页</item>
+    </plurals>
     <string name="profile_fast">性能优先 (fast)</string>
     <string name="profile_gpu_hq">画质优先 (gpu-hq)</string>
     <string name="advanced">高级</string>
@@ -860,7 +858,6 @@
     <string name="show_watched">显示已观看</string>
     <string name="search_all_results_watched_hidden">当前结果均已观看，已被隐藏</string>
     <string name="search_load_failed_with_reason">加载失败：%1$s</string>
-    <string name="load_failed_with_reason">加载失败：%1$s</string>
     <string name="more">更多</string>
     <string name="announcement">公告</string>
     <string name="announcement_list">公告列表</string>
@@ -870,7 +867,6 @@
     <string name="storage_permission_denied_toast">拒绝后将无法保存下载内容</string>
     <string name="widget_pin_not_supported_manual_add">部分 ROM 不支持引导式添加，请手动添加小组件</string>
     <string name="clarity">清晰度</string>
-    <string name="video_version">版本</string>
     <string name="success_value">成功：%1$s</string>
     <string name="previous_year">上一年</string>
     <string name="next_year">下一年</string>
@@ -931,8 +927,12 @@
     <string name="select_all">全选</string>
     <string name="deselect_all">取消全选</string>
     <string name="move_group">移动分组</string>
-    <string name="confirm_delete_videos">确定要删除 %d 个视频吗？</string>
-    <string name="confirm_move_videos">确定要移动 %1$d 个视频到分组 %2$s 吗？</string>
+    <plurals name="confirm_delete_videos">
+        <item quantity="other">确定要删除 %d 个视频吗？</item>
+    </plurals>
+    <plurals name="confirm_move_videos">
+        <item quantity="other">确定要移动 %1$d 个视频到分组 %2$s 吗？</item>
+    </plurals>
     <string name="cloudflare_ip_block_warning">检测到您的IP归属地为日本，或已被CloudFlare列入黑名单。这并非APP本身的问题，CloudFlare出于安全考虑会定期屏蔽部分高风险IP。建议您尝试切换VPN节点或更换网络环境后重试。</string>
     <string name="cloudflare_network_mismatch">当前网络环境无法通过验证。如果您正在使用内置 hosts 访问，请注意：CloudFlare 验证页面暂不支持通过自定义 hosts 解析，可能导致验证节点与应用主站解析到不同区域，两者访问环境不一致，从而造成验证失败。此问题目前无法解决，建议您切换至更“干净”的 IP 或网络环境后重试。</string>
     <string name="ssl_handshake_error">SSL 安全连接失败，可能是系统时间异常、网络被拦截或证书验证失败。请检查时间设置并切换其他网络环境后重试。</string>
@@ -987,7 +987,6 @@
     <string name="hiss">哈——</string>
     <string name="growl">老吴——</string>
 
-    <!-- Compose 播放器 -->
     <string name="gesture_brightness">亮度</string>
     <string name="gesture_volume">音量</string>
     <string name="gesture_progress">进度</string>
@@ -1008,7 +1007,6 @@
     <string name="not_wifi_tips">当前使用移动网络，继续播放将消耗流量</string>
     <string name="not_wifi_confirm">继续播放</string>
 
-    <!-- ====== 年度总结 Year in Review ====== -->
     <string name="yr_report_of_year">%1$d 年度报告</string>
     <string name="yr_swipe_up_hint">上滑开启</string>
     <string name="yr_swipe_next_hint">上滑继续</string>
@@ -1254,7 +1252,6 @@
     <string name="yr_launch_dialog_cta">立即查看</string>
     <string name="yr_launch_dialog_later">稍后再说</string>
 
-    <!-- 关于 -> 最近崩溃（记录只存本机） -->
     <string name="about_recent_crashes">最近崩溃</string>
     <string name="about_recent_crashes_none">太好了！最近未发生任何崩溃！</string>
     <string name="crash_kind_java">Java 崩溃</string>
@@ -1285,4 +1282,100 @@
     <plurals name="crash_time_days_ago">
         <item quantity="other">%1$d 天前</item>
     </plurals>
+    <string name="settings_category_content_filter">内容过滤</string>
+    <string name="settings_category_content_filter_desc">关键词屏蔽与显示方式</string>
+    <string name="keyword_filter_enabled_title">启用关键词屏蔽</string>
+    <string name="keyword_filter_enabled_summary">关闭后暂时不屏蔽任何内容</string>
+    <string name="keyword_filter_hide_title">直接隐藏命中内容</string>
+    <string name="keyword_filter_hide_summary">关闭时使用模糊遮罩；开启后直接隐藏</string>
+    <string name="keyword_filter_titles_title">屏蔽标题</string>
+    <string name="keyword_filter_titles_summary">列表和详情页的标题命中时处理</string>
+    <string name="keyword_filter_tags_title">屏蔽标签</string>
+    <string name="keyword_filter_tags_summary">视频详情页的标签命中时遮罩整个详情</string>
+    <string name="keyword_filter_comments_title">屏蔽评论</string>
+    <string name="keyword_filter_comments_summary">评论内容命中时按上方方式处理</string>
+    <string name="keyword_filter_section_title">屏蔽关键词（%1$d）</string>
+    <string name="keyword_filter_add">添加关键词</string>
+    <string name="keyword_filter_add_summary">每行一个关键词，保存后立即生效</string>
+    <string name="keyword_filter_input_label">关键词</string>
+    <string name="keyword_filter_input_hint">每行一个关键词</string>
+    <string name="keyword_filter_remove">删除关键词「%1$s」</string>
+    <string name="keyword_filter_empty">还没有关键词</string>
+    <string name="keyword_filter_scope_note">关键词按字面匹配，忽略大小写和简繁差异，不使用正则。作用于首页、搜索、订阅、相关推荐，以及视频详情和评论。</string>
+    <string name="keyword_filter_all_results_blocked">当前结果已全部被关键词屏蔽</string>
+    <string name="keyword_blocked_title">标题命中屏蔽关键词</string>
+    <string name="keyword_blocked_tag">标签命中屏蔽关键词：%1$s</string>
+    <string name="keyword_blocked_tag_separator">、</string>
+    <string name="keyword_blocked_comment">评论命中屏蔽关键词</string>
+    <string name="keyword_blocked_detail_title">已屏蔽此内容</string>
+    <string name="keyword_blocked_back">返回上一页</string>
+    <plurals name="keyword_blocked_comments_count">
+        <item quantity="other">已屏蔽 %1$d 条评论</item>
+    </plurals>
+    <string name="media_cdn_region">媒体 CDN 节点</string>
+    <string name="media_cdn_region_auto">自动（系统 DNS）</string>
+    <string name="media_cdn_latency_timeout">超时</string>
+    <string name="media_cdn_resolving">正在用阿里云解析 vdownload.hembed.com…</string>
+    <string name="media_cdn_resolved">阿里云解析到 %1$d 个 IP：</string>
+    <string name="media_cdn_resolve_failed">阿里云解析失败：%1$s</string>
+    <string name="media_cdn_resolve_empty">阿里云解析未返回 IP，请重试</string>
+    <string name="media_cdn_retest">重新测速</string>
+    <string name="media_cdn_fastest">最快</string>
+    <string name="media_cdn_tab_aliyun">阿里云当前 IP</string>
+    <string name="media_cdn_tab_builtin">内置 IP 池 %1$d</string>
+    <string name="media_cdn_filter_all">全部</string>
+    <string name="media_cdn_filter_reachable">可达</string>
+    <string name="media_cdn_filter_ipv4">IPv4</string>
+    <string name="media_cdn_filter_ipv6">IPv6</string>
+    <string name="media_cdn_filter_all_regions">全部地域</string>
+    <string name="media_cdn_builtin_shown">显示 %1$d / %2$d（TCP 443 测速，可达按延迟排序）</string>
+    <string name="media_cdn_refresh_pool">刷新池（查当前 DoH 补新 IP）</string>
+    <string name="media_cdn_refreshing_pool">刷新中…</string>
+    <string name="media_cdn_manual_fill">补填单个 IP</string>
+    <string name="media_cdn_manual_collapse">收起补填</string>
+    <string name="media_cdn_manual_ip_label">IP 地址</string>
+    <string name="media_cdn_manual_test">测速</string>
+    <string name="media_cdn_manual_testing">测速中…</string>
+    <string name="media_cdn_manual_reachable">%1$s · %2$dms 可达</string>
+    <string name="media_cdn_manual_unreachable">%1$s · 不可达</string>
+    <string name="media_cdn_stop">停止</string>
+    <string name="media_cdn_scope_note">仅对 vdownload.hembed.com / 备用 CDN77 域名生效，SNI 与证书不变；手动 IP 失效时自动尝试正常解析结果兜底。</string>
+    <string name="media_cdn_current_manual">当前手动固定：%1$s（来源：%2$s）</string>
+    <string name="media_cdn_current_auto">当前自动最快：%1$s %2$s</string>
+    <string name="media_cdn_current_pinned">当前指定：%1$s</string>
+    <string name="media_cdn_current_none">当前未指定，走正常 DNS 解析</string>
+    <string name="network_group_site">站点</string>
+    <string name="network_group_media">媒体</string>
+    <string name="network_group_diag">诊断</string>
+    <string name="custom_mirror_site_short">自定义镜像站，未启用时走默认域名</string>
+    <string name="use_backup_media_cdn_short">换用备用媒体 CDN 主机</string>
+    <string name="diag_log_short">记录网络与播放耗时，默认关闭</string>
+    <string name="use_built_in_hosts_short">应用内置的主机映射</string>
+    <string name="media_cdn_group_video">视频（cdn2020.com）</string>
+    <string name="media_cdn_group_image">图片（hembed）</string>
+    <string name="media_cdn_group_hembed">媒体节点（hembed）</string>
+    <string name="media_cdn_degraded_note">该站视频 IP 池尚未收集完成，暂用自动解析。</string>
+    <string name="media_cdn_re_resolve">重新解析</string>
+    <string name="media_cdn_summary_two">视频：%1$s；图片：%2$s</string>
+    <string name="media_cdn_summary_auto_only">自动：%1$s</string>
+    <string name="media_cdn_quick_title">选择更快的媒体节点</string>
+    <string name="media_cdn_quick_subtitle">当前站点：%1$s</string>
+    <string name="media_cdn_quick_last">上次</string>
+    <string name="media_cdn_quick_auto_fastest">自动（最快）</string>
+    <string name="media_cdn_quick_more">更多节点 ›</string>
+    <string name="media_cdn_quick_skip">跳过</string>
+    <string name="media_cdn_quick_testing">测速中…</string>
+    <string name="media_cdn_quick_testing_progress">全量测速中… %1$d/%2$d</string>
+    <string name="media_cdn_more_actions">更多</string>
+    <string name="diag_log">诊断日志</string>
+    <string name="diag_log_summary">记录网络与播放流程（含每步耗时），用于排查加载慢或加载失败。默认关闭。</string>
+    <string name="share_diag_log">分享诊断日志</string>
+    <string name="share_diag_log_summary">把诊断日志文件分享出去，方便排查问题。</string>
+    <string name="diag_log_empty">还没有诊断日志：请先打开诊断日志开关，再操作一次。</string>
+    <string name="open_in_browser_login">在浏览器中打开登录</string>
+    <string name="back_to_page">返回页面</string>
+    <string name="webview_load_error_hint">页面加载失败。若网络无法直连，请改用浏览器打开登录；完成后可用手动录入 cookies 带回登录状态。</string>
+    <string name="browser_login_hint">已在浏览器打开 Google 登录；完成后请用手动录入 cookies 带回登录状态</string>
+    <string name="open_in_browser_failed">找不到可用的浏览器</string>
+    <string name="video_version">版本</string>
 </resources>

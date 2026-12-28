@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -106,11 +107,11 @@ fun AchievementSection(
                     )
 
                     val formattedSubs = mapOf(
-                        "god" to stringResource(R.string.egg_god, monthlyTotal),
-                        "top" to stringResource(R.string.achievement_desc_top, monthlyTotal),
-                        "nice" to stringResource(R.string.egg_nice, monthlyTotal),
-                        "days" to stringResource(R.string.achievement_desc_days, checkedDays),
-                        "streak" to stringResource(R.string.achievement_desc_streak, bestStreak),
+                        "god" to pluralStringResource(R.plurals.egg_god, monthlyTotal, monthlyTotal),
+                        "top" to pluralStringResource(R.plurals.achievement_desc_top, monthlyTotal, monthlyTotal),
+                        "nice" to pluralStringResource(R.plurals.egg_nice, monthlyTotal, monthlyTotal),
+                        "days" to pluralStringResource(R.plurals.achievement_desc_days, checkedDays, checkedDays),
+                        "streak" to pluralStringResource(R.plurals.achievement_desc_streak, bestStreak, bestStreak),
                     )
 
                     val mainRules = buildMainAchievementRules(

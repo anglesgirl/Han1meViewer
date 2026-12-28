@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -223,7 +224,7 @@ fun DownloadedScreen(
         ConfirmDialog(
             visible = true,
             title = stringResource(R.string.delete),
-            message = stringResource(R.string.confirm_delete_videos, videos.size),
+            message = pluralStringResource(R.plurals.confirm_delete_videos, videos.size, videos.size),
             confirmText = stringResource(R.string.confirm),
             dismissText = stringResource(R.string.cancel),
             onConfirm = {

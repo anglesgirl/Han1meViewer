@@ -20,23 +20,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.yenaly.han1meviewer.logic.filter.applyKeywordDisplayFilter
 import com.yenaly.han1meviewer.logic.model.Announcement
+import com.yenaly.han1meviewer.ui.announcement.AnnouncementCard
+import com.yenaly.han1meviewer.ui.announcement.AnnouncementPanel
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.ui.component.preview.fakeAnnouncements
 import com.yenaly.han1meviewer.ui.component.preview.fakeHomePage
+import com.yenaly.han1meviewer.ui.home.buildCategoryList
+import com.yenaly.han1meviewer.ui.home.buildHomeHeroItems
+import com.yenaly.han1meviewer.ui.home.component.BannerCarousel
+import com.yenaly.han1meviewer.ui.home.component.CategoryRow
+import com.yenaly.han1meviewer.ui.home.component.HeroQueue
 import com.yenaly.han1meviewer.ui.home.model.HomeData
 import com.yenaly.han1meviewer.ui.home.model.HomeHeroHorizontalPadding
 import com.yenaly.han1meviewer.ui.home.model.HomeHeroPanelSpacing
 import com.yenaly.han1meviewer.ui.home.model.HomeHeroSpec
 import com.yenaly.han1meviewer.ui.home.model.HomeUiEvent
-import com.yenaly.han1meviewer.ui.home.buildCategoryList
-import com.yenaly.han1meviewer.ui.home.buildHomeHeroItems
-import com.yenaly.han1meviewer.ui.announcement.AnnouncementCard
-import com.yenaly.han1meviewer.ui.announcement.AnnouncementPanel
-import com.yenaly.han1meviewer.ui.home.component.BannerCarousel
-import com.yenaly.han1meviewer.ui.home.component.CategoryRow
-import com.yenaly.han1meviewer.ui.home.component.HeroQueue
 import com.yenaly.han1meviewer.ui.home.model.rememberHomeHeroSpec
 import com.yenaly.han1meviewer.ui.home.toAdvancedSearchParams
 import kotlinx.coroutines.launch
@@ -63,116 +65,120 @@ fun HomePageContent(
     val announcements = remember(data.announcements) {
         data.announcements.filter { it.isActive }
     }
-    val categories = remember(data.page) {
-        buildCategoryList(data.page)
+    val contentFilter = rememberContentFilter()
+    val categories = remember(data.page, contentFilter) {
+        buildCategoryList(data.page).map { category ->
+            category.copy(videos = category.videos.applyKeywordDisplayFilter(contentFilter))
+        }.filter { it.videos.isNotEmpty() }
     }
-    val heroItems = remember(data.page, categories) {
-        buildHomeHeroItems(data.page, categories)
+    val heroItems = remember(data.page, categories, contentFilter) {
+        // 轮播位/待播队列没有卡片遮罩层，命中关键词的内容直接不进入轮播。
+        buildHomeHeroItems(data.page, categories).filterNot { contentFilter.matchesTitle(it.title) }
     }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-    val heroSpec = rememberHomeHeroSpec(
-        hasSideContent = announcements.isNotEmpty() || heroItems.size > 1,
-        containerWidth = maxWidth,
-        containerHeight = maxHeight,
-    )
-    val heroPagerState = rememberPagerState(pageCount = { heroItems.size.coerceAtLeast(1) })
-    val scope = rememberCoroutineScope()
-    val onHeroItemClick: (String?) -> Unit = { videoCode ->
-        videoCode?.let { onEvent(HomeUiEvent.OpenVideo(it)) }
-    }
-    val onAnnouncementClick: (Announcement) -> Unit = { announcement ->
-        onEvent(HomeUiEvent.ShowAnnouncementDialog(announcement))
-    }
-    val sidePanelWidth = (heroSpec as? HomeHeroSpec.Constrained)?.panelWidth
-    val showAnnouncementInSidePanel = sidePanelWidth != null && announcements.isNotEmpty()
+        val heroSpec = rememberHomeHeroSpec(
+            hasSideContent = announcements.isNotEmpty() || heroItems.size > 1,
+            containerWidth = maxWidth,
+            containerHeight = maxHeight,
+        )
+        val heroPagerState = rememberPagerState(pageCount = { heroItems.size.coerceAtLeast(1) })
+        val scope = rememberCoroutineScope()
+        val onHeroItemClick: (String?) -> Unit = { videoCode ->
+            videoCode?.let { onEvent(HomeUiEvent.OpenVideo(it)) }
+        }
+        val onAnnouncementClick: (Announcement) -> Unit = { announcement ->
+            onEvent(HomeUiEvent.ShowAnnouncementDialog(announcement))
+        }
+        val sidePanelWidth = (heroSpec as? HomeHeroSpec.Constrained)?.panelWidth
+        val showAnnouncementInSidePanel = sidePanelWidth != null && announcements.isNotEmpty()
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        item(key = "banner") {
-            when (heroSpec) {
-                HomeHeroSpec.Default -> BannerCarousel(
-                    items = heroItems,
-                    onItemClick = onHeroItemClick,
-                    modifier = Modifier.padding(
-                        horizontal = HomeHeroHorizontalPadding,
-                        vertical = 6.dp
-                    ),
-                    pagerState = heroPagerState
-                )
-
-                is HomeHeroSpec.Constrained -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HomeHeroHorizontalPadding, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BannerCarousel(
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item(key = "banner") {
+                when (heroSpec) {
+                    HomeHeroSpec.Default -> BannerCarousel(
                         items = heroItems,
                         onItemClick = onHeroItemClick,
-                        size = heroSpec.bannerSize,
+                        modifier = Modifier.padding(
+                            horizontal = HomeHeroHorizontalPadding,
+                            vertical = 6.dp
+                        ),
                         pagerState = heroPagerState
                     )
-                    if (sidePanelWidth != null) {
-                        Spacer(Modifier.width(HomeHeroPanelSpacing))
-                        val sidePanelModifier = Modifier
-                            .width(sidePanelWidth)
-                            .height(heroSpec.bannerSize.height)
-                        if (showAnnouncementInSidePanel) {
-                            AnnouncementPanel(
-                                announcements = announcements,
-                                onAnnouncementClick = onAnnouncementClick,
-                                onClose = onCloseAnnouncement,
-                                modifier = sidePanelModifier
-                            )
-                        } else {
-                            HeroQueue(
-                                items = heroItems,
-                                currentIndex = heroPagerState.currentPage,
-                                onItemClick = { index ->
-                                    scope.launch { heroPagerState.animateScrollToPage(index) }
-                                },
-                                modifier = sidePanelModifier
-                            )
+
+                    is HomeHeroSpec.Constrained -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HomeHeroHorizontalPadding, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BannerCarousel(
+                            items = heroItems,
+                            onItemClick = onHeroItemClick,
+                            size = heroSpec.bannerSize,
+                            pagerState = heroPagerState
+                        )
+                        if (sidePanelWidth != null) {
+                            Spacer(Modifier.width(HomeHeroPanelSpacing))
+                            val sidePanelModifier = Modifier
+                                .width(sidePanelWidth)
+                                .height(heroSpec.bannerSize.height)
+                            if (showAnnouncementInSidePanel) {
+                                AnnouncementPanel(
+                                    announcements = announcements,
+                                    onAnnouncementClick = onAnnouncementClick,
+                                    onClose = onCloseAnnouncement,
+                                    modifier = sidePanelModifier
+                                )
+                            } else {
+                                HeroQueue(
+                                    items = heroItems,
+                                    currentIndex = heroPagerState.currentPage,
+                                    onItemClick = { index ->
+                                        scope.launch { heroPagerState.animateScrollToPage(index) }
+                                    },
+                                    modifier = sidePanelModifier
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-        if (announcements.isNotEmpty() && !showAnnouncementInSidePanel) {
-            item(key = "announcement") {
-                AnnouncementCard(
-                    announcements = announcements,
-                    onAnnouncementClick = onAnnouncementClick,
-                    onClose = onCloseAnnouncement,
-                    modifier = Modifier.padding(
-                        horizontal = HomeHeroHorizontalPadding,
-                        vertical = 4.dp
+            if (announcements.isNotEmpty() && !showAnnouncementInSidePanel) {
+                item(key = "announcement") {
+                    AnnouncementCard(
+                        announcements = announcements,
+                        onAnnouncementClick = onAnnouncementClick,
+                        onClose = onCloseAnnouncement,
+                        modifier = Modifier.padding(
+                            horizontal = HomeHeroHorizontalPadding,
+                            vertical = 4.dp
+                        )
                     )
-                )
+                }
+            }
+            categories.forEach { category ->
+                item(key = "category_${category.titleRes}") {
+                    CategoryRow(
+                        title = stringResource(category.titleRes),
+                        videos = category.videos,
+                        onMoreClick = {
+                            val params = category.toAdvancedSearchParams()
+                            if (params.isNotEmpty()) {
+                                onEvent(HomeUiEvent.NavigateToSearchAdvanced(params))
+                            }
+                        },
+                        onVideoClick = { code ->
+                            onEvent(HomeUiEvent.OpenVideo(code))
+                        },
+                        onVideoLongClick = { _, _ ->
+                            // onEvent(HomeUiEvent.LongPressVideoCopy(code, title))
+                        },
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
             }
         }
-        categories.forEach { category ->
-            item(key = "category_${category.titleRes}") {
-                CategoryRow(
-                    title = stringResource(category.titleRes),
-                    videos = category.videos,
-                    onMoreClick = {
-                        val params = category.toAdvancedSearchParams()
-                        if (params.isNotEmpty()) {
-                            onEvent(HomeUiEvent.NavigateToSearchAdvanced(params))
-                        }
-                    },
-                    onVideoClick = { code ->
-                        onEvent(HomeUiEvent.OpenVideo(code))
-                    },
-                    onVideoLongClick = { _, _ ->
-                       // onEvent(HomeUiEvent.LongPressVideoCopy(code, title))
-                    },
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-            }
-        }
-    }
     }
 }
 

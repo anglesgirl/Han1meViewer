@@ -22,25 +22,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yenaly.han1meviewer.logic.prefs.Preferences
-import com.yenaly.han1meviewer.logic.prefs.Preferences.isAlreadyLogin
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.VIDEO_COMMENT_PREFIX
-import com.yenaly.han1meviewer.util.getHanimeShareText
 import com.yenaly.han1meviewer.logic.entity.CheckInRecordEntity
 import com.yenaly.han1meviewer.logic.model.HanimeInfo
 import com.yenaly.han1meviewer.logic.model.HanimeVideo
+import com.yenaly.han1meviewer.logic.prefs.Preferences
+import com.yenaly.han1meviewer.logic.prefs.Preferences.isAlreadyLogin
 import com.yenaly.han1meviewer.logic.state.PageState
-import com.yenaly.han1meviewer.ui.component.layout.BottomSheetHandler
-import com.yenaly.han1meviewer.ui.component.content.EmptyContent
-import com.yenaly.han1meviewer.ui.component.content.LoadingContent
 import com.yenaly.han1meviewer.ui.comment.screen.ChildCommentScreen
 import com.yenaly.han1meviewer.ui.comment.screen.CommentScreen
+import com.yenaly.han1meviewer.ui.comment.viewmodel.CommentViewModel
+import com.yenaly.han1meviewer.ui.component.content.EmptyContent
+import com.yenaly.han1meviewer.ui.component.content.LoadingContent
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
+import com.yenaly.han1meviewer.ui.component.layout.BottomSheetHandler
 import com.yenaly.han1meviewer.ui.component.list.forwardPlaceholderScroll
 import com.yenaly.han1meviewer.ui.theme.HanimeTheme
-import com.yenaly.han1meviewer.ui.comment.viewmodel.CommentViewModel
 import com.yenaly.han1meviewer.ui.video.viewmodel.VideoViewModel
+import com.yenaly.han1meviewer.util.getHanimeShareText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -78,6 +78,7 @@ fun RenderVideoIntroductionContent(
         getHanimeShareText(title, videoCode)
     }.orEmpty()
     val introScrollState = viewModel.getIntroScrollState(videoCode)
+    val reverseSeriesOrder = settings.player.reverseSeriesOrder
 
     HanimeTheme {
         VideoIntroductionScreen(
@@ -86,7 +87,10 @@ fun RenderVideoIntroductionContent(
             fromDownload = fromDownload,
             hideRelatedInIntro = hideRelatedInIntro,
             shareText = videoShareText,
-            playlistInitialIndex = viewModel.getPlaylistFirstVisibleIndex(videoCode),
+            playlistInitialIndex = viewModel.getPlaylistFirstVisibleIndex(
+                videoCode,
+                reverseSeriesOrder
+            ),
             introFirstVisibleItemIndex = introScrollState.firstVisibleItemIndex,
             introFirstVisibleItemScrollOffset = introScrollState.firstVisibleItemScrollOffset,
             downloadPrompt = pendingDownloadPrompt,
@@ -136,7 +140,7 @@ fun RenderVideoIntroductionContent(
                 null
             },
             onPlaylistScrollChange = { index ->
-                viewModel.setPlaylistFirstVisibleIndex(videoCode, index)
+                viewModel.setPlaylistFirstVisibleIndex(videoCode, reverseSeriesOrder, index)
             },
             onIntroductionScrollChange = { index, offset ->
                 viewModel.setIntroScrollState(videoCode, index, offset)
@@ -150,10 +154,12 @@ fun RenderVideoIntroductionContent(
             groupNameTraditional = settings.download.groupNameTraditional
                 ?: (settings.player.videoLanguage == "zht"),
             autoPlayNext = settings.player.autoPlayNext,
+            reverseSeriesOrder = reverseSeriesOrder,
             onDownloadAutoGroupChange = viewModel::setDownloadAutoGroup,
             onGroupNameFromSeriesNameChange = viewModel::setGroupNameFromSeriesName,
             onGroupNameTraditionalChange = viewModel::setGroupNameTraditional,
             onAutoPlayNextChange = viewModel::setAutoPlayNext,
+            onReverseSeriesOrderChange = viewModel::setReverseSeriesOrder,
         )
     }
 }
@@ -213,6 +219,7 @@ fun RenderVideoCommentContent(
     val commentUiState = remember(videoCode) {
         viewModel.getCommentUiState(videoCode)
     }
+    val focusReady by viewModel.focusReady.collectAsStateWithLifecycle()
     var childCommentId by remember { mutableStateOf(commentUiState.childCommentId) }
     val childSheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -223,6 +230,16 @@ fun RenderVideoCommentContent(
         ),
     )
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(focusReady) {
+        val target = focusReady ?: return@LaunchedEffect
+        if (target.replyId != null) {
+            // 先丢掉上一个父评论的旧回复，再打开面板；面板进场后自行请求当前回复。
+            viewModel.prepareCommentReply(target.commentId)
+            childCommentId = target.commentId
+            viewModel.setChildCommentId(videoCode, target.commentId)
+        }
+    }
 
     HanimeTheme {
         // 评论数据请求与角标收集已上提到 VideoRouteContent：
@@ -280,6 +297,11 @@ fun RenderVideoCommentContent(
                             scope.launch { childSheetState.expand() }
                         }
                     },
+                    focusedReplyId = focusReady
+                        ?.takeIf { it.commentId == currentCommentId }
+                        ?.replyId,
+                    onFocusConsumed = viewModel::consumeFocus,
+                    onFocusTargetMissing = viewModel::onFocusTargetMissing,
                 )
             }
         }
@@ -349,7 +371,7 @@ fun RenderVideoCommentContent(
             onViewMoreReplies = { comment ->
                 val replyTargetId = comment.replyTargetIdOrNull
                 if (replyTargetId == null) {
-                    GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
+                    GlobalToasts.show(smallIssueText)
                     return@CommentScreen
                 }
                 childCommentId = replyTargetId
@@ -359,7 +381,7 @@ fun RenderVideoCommentContent(
             onComposeComment = {
                 viewModel.currentUserId?.let { id ->
                     viewModel.postComment(id, videoCode, VIDEO_COMMENT_PREFIX, it)
-                } ?: GlobalToasts.show(context.getString(R.string.there_is_a_small_issue))
+                } ?: GlobalToasts.show(smallIssueText)
             },
             onLoadMore = { viewModel.loadMoreComments() },
             initialFirstVisibleItemIndex = commentUiState.firstVisibleItemIndex,
@@ -367,6 +389,12 @@ fun RenderVideoCommentContent(
             onCommentScrollChange = { index, offset ->
                 viewModel.setCommentScrollState(videoCode, index, offset)
             },
+            // 回复目标也先滚动并高亮父评论，让回复面板后面的主列表停在正确位置；
+            // 外部 focus 留到子回复真正定位后再消费。
+            focusedCommentId = focusReady?.commentId,
+            consumeFocusAfterScroll = focusReady?.replyId == null,
+            onFocusConsumed = viewModel::consumeFocus,
+            onFocusTargetMissing = viewModel::onFocusTargetMissing,
         )
     }
 }

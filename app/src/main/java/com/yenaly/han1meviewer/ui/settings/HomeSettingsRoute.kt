@@ -108,6 +108,11 @@ fun SettingsCategoryRouteScreen(
             return
         }
 
+        SettingsCategory.ContentFilter -> {
+            ContentFilterSettingsRouteScreen()
+            return
+        }
+
         else -> Unit
     }
 
@@ -145,22 +150,22 @@ fun SettingsCategoryRouteScreen(
         listOf(
             LauncherItem(
                 name = hanimeAppName,
-                iconRes = R.drawable.ic_launcher_new,
+                iconRes = R.drawable.ic_launcher_preview_new,
                 alias = "com.yenaly.han1meviewer.LauncherAliasDefault",
             ),
             LauncherItem(
                 name = fakeNameCalc,
-                iconRes = R.drawable.ic_launcher_calc,
+                iconRes = R.drawable.ic_launcher_preview_calc,
                 alias = "com.yenaly.han1meviewer.LauncherFakeCalc",
             ),
             LauncherItem(
                 name = fakeNameCornhub,
-                iconRes = R.drawable.ic_launcher_cornhub,
+                iconRes = R.drawable.ic_launcher_preview_cornhub,
                 alias = "com.yenaly.han1meviewer.LauncherFakeCornhub",
             ),
             LauncherItem(
                 name = fakeNameXXT,
-                iconRes = R.drawable.ic_launcher_xxt,
+                iconRes = R.drawable.ic_launcher_preview_xxt,
                 alias = "com.yenaly.han1meviewer.LauncherFakeXxt",
             ),
         )
@@ -443,7 +448,8 @@ private fun buildHomeSettingsUiState(
     val home = settings.home
     val misc = settings.misc
     val update = settings.update
-    val currentItem = launcherItems.find { it.alias == misc.fakeLauncherIcon } ?: launcherItems.first()
+    val currentItem =
+        launcherItems.find { it.alias == misc.fakeLauncherIcon } ?: launcherItems.first()
     val videoLanguageLabel = when (player.videoLanguage) {
         "zht" -> context.getString(R.string.traditional_chinese)
         "zhs" -> context.getString(R.string.simplified_chinese)

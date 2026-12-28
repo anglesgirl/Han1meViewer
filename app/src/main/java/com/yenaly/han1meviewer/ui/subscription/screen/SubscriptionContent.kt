@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,21 +42,23 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.R
+import com.yenaly.han1meviewer.logic.filter.applyKeywordDisplayFilter
 import com.yenaly.han1meviewer.logic.model.MySubscriptions
 import com.yenaly.han1meviewer.logic.model.SubscriptionItem
+import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.state.PagedList
 import com.yenaly.han1meviewer.logic.state.dataOrNull
-import com.yenaly.han1meviewer.ui.component.video.ArtistItem
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.component.list.LoadMoreFooter
 import com.yenaly.han1meviewer.ui.component.list.PaginationPager
-import com.yenaly.han1meviewer.ui.component.video.VideoCardItem
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyVerticalGrid
 import com.yenaly.han1meviewer.ui.component.list.lazy.LoadMoreEffect
 import com.yenaly.han1meviewer.ui.component.preview.fakeArtists
 import com.yenaly.han1meviewer.ui.component.preview.fakeVideos
+import com.yenaly.han1meviewer.ui.component.video.ArtistItem
+import com.yenaly.han1meviewer.ui.component.video.VideoCardItem
 import com.yenaly.han1meviewer.ui.component.video.rememberVideoGridColumns
 import com.yenaly.han1meviewer.ui.theme.ArtistIconSize
 import com.yenaly.han1meviewer.ui.theme.SpacingNormal
@@ -71,18 +72,23 @@ import kotlinx.coroutines.launch
  * @param state 分页页状态
  * @param onEvent 用户事件回调
  * @param gridState LazyGrid 滚动状态（UI 框架层）
+ * @param specialFollowArtists 已标记为特别关注的作者名集合
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SubscriptionContent(
     state: PageState<PagedList<MySubscriptions>>,
     onEvent: (SubscriptionEvent) -> Unit,
     gridState: LazyGridState,
+    specialFollowArtists: Set<String>,
     modifier: Modifier = Modifier,
 ) {
     val paged = state.dataOrNull ?: return
     val artists = paged.items.subscriptions
-    val videos = paged.items.subscriptionsVideos
+    val rawVideos = paged.items.subscriptionsVideos
+    val contentFilter = rememberContentFilter()
+    val videos = remember(rawVideos, contentFilter) {
+        rawVideos.applyKeywordDisplayFilter(contentFilter)
+    }
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
     val screenWidthPx = windowInfo.containerSize.width
@@ -95,7 +101,10 @@ fun SubscriptionContent(
     )
     val searchPagination = Preferences.searchPagination
     val scope = rememberCoroutineScope()
-    gridState.LoadMoreEffect(state, enabled = !searchPagination) { onEvent(SubscriptionEvent.OnLoadMore) }
+    gridState.LoadMoreEffect(
+        state,
+        enabled = !searchPagination
+    ) { onEvent(SubscriptionEvent.OnLoadMore) }
 
     Box(
         modifier = modifier.fillMaxSize()
@@ -116,8 +125,13 @@ fun SubscriptionContent(
                         fadeIn(tween(300)) togetherWith fadeOut(tween(200))
                     }
                 ) { artists ->
+                    // 特别关注的作者稳定置顶，其余作者保持站点返回的顺序。
+                    val orderedArtists = remember(artists, specialFollowArtists) {
+                        artists.sortedByDescending { it.artistName in specialFollowArtists }
+                    }
                     ArtistListSection(
-                        artists = artists,
+                        artists = orderedArtists,
+                        specialFollowArtists = specialFollowArtists,
                         artistRows = artistRows,
                         artistColumns = artistColumns,
                         onClickArtist = {
@@ -149,6 +163,7 @@ fun SubscriptionContent(
                 ) {
                     VideoCardItem(
                         videoItem = video,
+                        isKeywordBlocked = contentFilter.matchesTitle(video.title),
                         onClickVideosItem = {
                             onEvent(
                                 SubscriptionEvent.OnClickVideo(video.videoCode)
@@ -158,7 +173,7 @@ fun SubscriptionContent(
                     )
                 }
             }
-            if (videos.isNotEmpty()) {
+            if (rawVideos.isNotEmpty()) {
                 item(span = { GridItemSpan(videoColumns) }) {
                     if (searchPagination) {
                         PaginationPager(
@@ -188,6 +203,7 @@ fun SubscriptionContent(
 @Composable
 private fun ArtistListSection(
     artists: List<SubscriptionItem>,
+    specialFollowArtists: Set<String>,
     artistRows: Int,
     artistColumns: Int,
     onClickArtist: (String) -> Unit,
@@ -251,6 +267,7 @@ private fun ArtistListSection(
                             if (artist != null) {
                                 ArtistItem(
                                     artist = artist,
+                                    isSpecialFollow = artist.artistName in specialFollowArtists,
                                     onClickArtist = { onClickArtist(artist.artistName) },
                                     onLongClickArtist = { onLongClickArtist(artist.artistName) },
                                 )
@@ -287,10 +304,15 @@ private fun PreviewSubscriptionContent() {
     MaterialTheme {
         SubscriptionContent(
             state = PageState.Success(
-                PagedList(MySubscriptions(fakeArtists, fakeVideos, maxPage = 1), page = 1, hasMore = false)
+                PagedList(
+                    MySubscriptions(fakeArtists, fakeVideos, maxPage = 1),
+                    page = 1,
+                    hasMore = false
+                )
             ),
             onEvent = {},
             gridState = LazyGridState(),
+            specialFollowArtists = setOf(fakeArtists.first().artistName),
         )
     }
 }

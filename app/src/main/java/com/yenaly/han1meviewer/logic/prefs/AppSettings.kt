@@ -7,6 +7,7 @@ import com.yenaly.han1meviewer.base.AppFontScale
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
+import com.yenaly.han1meviewer.ui.player.kernel.KernelType
 import com.yenaly.han1meviewer.worker.HanimeDownloadManager
 import kotlinx.serialization.Serializable
 
@@ -23,6 +24,8 @@ data class AppSettings(
     val appearance: AppearanceSettings = AppearanceSettings(),
     val hKeyframe: HKeyframeSettings = HKeyframeSettings(),
     val home: HomeSettings = HomeSettings(),
+    val subscription: SubscriptionSettings = SubscriptionSettings(),
+    val contentFilter: ContentFilterSettings = ContentFilterSettings(),
     val update: UpdateSettings = UpdateSettings(),
     val misc: MiscSettings = MiscSettings(),
 )
@@ -158,7 +161,7 @@ data class MediaCdnGroupPrefs(
 
 @Serializable
 data class PlayerSettings(
-    val switchPlayerKernel: String = "ExoPlayer",
+    val switchPlayerKernel: String = KernelType.ExoPlayer.name,
     val showBottomProgress: Boolean = true,
     val playerSpeed: Float = PlayerDefaults.DEF_SPEED,
     val slideSensitivity: Int = PlayerDefaults.DEF_PROGRESS_SLIDE_SENSITIVITY,
@@ -168,6 +171,7 @@ data class PlayerSettings(
     val showPlayedIndicator: Boolean = true,
     val watchedProgressThreshold: Int = 90,
     val autoPlayNext: Boolean = false,
+    val reverseSeriesOrder: Boolean = false,
     val relatedVideoAsTab: Boolean = false,
     val allowPipMode: Boolean = true,
     val allowResumePlayback: Boolean = true,
@@ -235,6 +239,24 @@ data class HomeSettings(
     val searchArtistIgnoreVideoType: Boolean = false,
     val disableComments: Boolean = false,
     val useLockScreen: Boolean = false,
+)
+
+@Serializable
+data class SubscriptionSettings(
+    /** 标记为「特别关注」的作者名；仅保存在本机，置顶显示在订阅页作者列表最前。 */
+    val specialFollowArtists: Set<String> = emptySet(),
+)
+
+@Serializable
+data class ContentFilterSettings(
+    val enabled: Boolean = true,
+    /** 一行一个关键词；匹配时按字面包含判断。 */
+    val keywords: List<String> = emptyList(),
+    val blockTitles: Boolean = true,
+    val blockTags: Boolean = true,
+    val blockComments: Boolean = true,
+    /** false：模糊遮罩；true：直接隐藏。 */
+    val hideBlocked: Boolean = false,
 )
 
 @Serializable

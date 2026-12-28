@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,8 +52,10 @@ import com.yenaly.han1meviewer.util.text.parseTimeStrToMinutes
 import com.yenaly.han1meviewer.util.text.safeSortedBy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChildCommentScreen(
     commentStateFlow: StateFlow<PageState<List<VideoComments.VideoComment>>>,
@@ -64,6 +67,9 @@ fun ChildCommentScreen(
     onThumbUp: (VideoComments.VideoComment) -> Unit,
     onThumbDown: (VideoComments.VideoComment) -> Unit,
     onReplyStateChange: (Boolean) -> Unit = {},
+    focusedReplyId: String? = null,
+    onFocusConsumed: () -> Unit = {},
+    onFocusTargetMissing: () -> Unit = {},
 ) {
     val state by commentStateFlow.collectAsStateWithLifecycle()
     val comments = (state as? PageState.Success)?.info.orEmpty()
@@ -78,8 +84,43 @@ fun ChildCommentScreen(
     val loginFirstText = stringResource(R.string.login_first)
     val commentTooShortText = stringResource(R.string.comment_too_short)
 
-    val sortedComments = remember(comments) {
+    val contentFilter = rememberContentFilter()
+    val allSortedComments = remember(comments) {
         comments.safeSortedBy({ parseTimeStrToMinutes(it.date) }, descending = false)
+    }
+    val blockedCommentCount = remember(allSortedComments, contentFilter) {
+        allSortedComments.count { contentFilter.matchesComment(it.content) }
+    }
+    val sortedComments = remember(allSortedComments, contentFilter) {
+        if (contentFilter.hideBlocked) {
+            allSortedComments.filterNot { contentFilter.matchesComment(it.content) }
+        } else {
+            allSortedComments
+        }
+    }
+    val listState = rememberLazyListState()
+    var highlightedReplyId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(focusedReplyId, sortedComments, state) {
+        val targetId = focusedReplyId ?: return@LaunchedEffect
+        if (state is PageState.Loading) return@LaunchedEffect
+        val targetIndex = sortedComments.indexOfFirst { it.matchesCommentId(targetId) }
+        if (targetIndex < 0) {
+            // 请求失败时页面已有错误与重试入口；保留目标，重试成功后再定位。
+            if (state is PageState.Success || state is PageState.Empty || state is PageState.NoMoreData) {
+                onFocusTargetMissing()
+            }
+            return@LaunchedEffect
+        }
+        listState.animateScrollToItem(targetIndex + if (blockedCommentCount > 0) 1 else 0)
+        highlightedReplyId = targetId
+        onFocusConsumed()
+    }
+
+    LaunchedEffect(highlightedReplyId) {
+        val targetId = highlightedReplyId ?: return@LaunchedEffect
+        delay(2_500.milliseconds)
+        if (highlightedReplyId == targetId) highlightedReplyId = null
     }
 
     BackHandler(enabled = replyingComment != null) {
@@ -110,7 +151,10 @@ fun ChildCommentScreen(
                             val contentLength =
                                 replyText.text.trim().removePrefix(prefix).trimStart().length
                             if (contentLength < 5) {
-                                GlobalToasts.show(commentTooShortText, level = GlobalToasts.ToastLevel.WARNING)
+                                GlobalToasts.show(
+                                    commentTooShortText,
+                                    level = GlobalToasts.ToastLevel.WARNING
+                                )
                             } else {
                                 onReply(target, replyText.text)
                                 replyingComment = null
@@ -135,21 +179,25 @@ fun ChildCommentScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
 
-            if (sortedComments.isNotEmpty()) {
+            if (allSortedComments.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.video_count, sortedComments.size),
+                    text = pluralStringResource(
+                        R.plurals.reply_count,
+                        allSortedComments.size,
+                        allSortedComments.size
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            val initialLoading = state is PageState.Loading && sortedComments.isEmpty()
-            val initialError = state is PageState.Error && sortedComments.isEmpty()
+            val initialLoading = state is PageState.Loading && comments.isEmpty()
+            val initialError = state is PageState.Error && comments.isEmpty()
             val loadingHint = rememberRandomLoadingHint()
             PageContent(
                 isLoading = initialLoading,
                 isError = initialError,
-                isEmpty = sortedComments.isEmpty(),
+                isEmpty = comments.isEmpty(),
                 errorMessage = (state as? PageState.Error)?.throwable?.message ?: "",
                 onRetry = onRetry,
                 loading = {
@@ -175,17 +223,37 @@ fun ChildCommentScreen(
                 },
             ) {
                 LazyColumn(
+                    state = listState,
                     enableItemAnimation = false,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (blockedCommentCount > 0) {
+                        item(key = "blocked_comment_count") {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.keyword_blocked_comments_count,
+                                    blockedCommentCount,
+                                    blockedCommentCount,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     items(sortedComments, key = { it.stableKey }) { comment ->
                         VideoCommentCard(
                             comment = comment,
+                            isKeywordBlocked = contentFilter.matchesComment(comment.content),
+                            isHighlighted = comment.matchesCommentId(highlightedReplyId),
                             onReply = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     replyingComment = comment
                                     replyText = TextFieldValue("@${comment.username} ")
@@ -193,21 +261,30 @@ fun ChildCommentScreen(
                             },
                             onThumbUp = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     onThumbUp(comment)
                                 }
                             },
                             onThumbDown = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     onThumbDown(comment)
                                 }
                             },
                             onReport = {
                                 if (!isAlreadyLogin) {
-                                    GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                    GlobalToasts.show(
+                                        loginFirstText,
+                                        level = GlobalToasts.ToastLevel.WARNING
+                                    )
                                 } else {
                                     reportComment = comment
                                 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
     <string name="home_page">Home Page</string>
     <string name="latest_hanime">Latest H Anime</string>
     <string name="latest_upload">Latest Upload</string>
@@ -33,12 +34,40 @@
     <string name="expand">Expand</string>
     <string name="series_video">Series Videos</string>
     <string name="auto_play_next">Auto-play</string>
+    <string name="reverse_series_order">Reverse order</string>
     <string name="related_video">Related Videos</string>
     <string name="related_video_as_tab">Related videos as a separate tab</string>
     <string name="related_video_as_tab_summary">Adds a Related tab after Introduction and Comments on the play page. On tablets in landscape, tabs move to the right and the player is centered vertically</string>
     <string name="now_playing">Now Playing</string>
-    <string name="view_more_replies">View %1$d replies</string>
+    <plurals name="view_more_replies">
+        <item quantity="one">View %1$d reply</item>
+        <item quantity="other">View %1$d replies</item>
+    </plurals>
     <string name="comment_not_found">Comments Not Found</string>
+    <string name="my_comments_and_replies">My Comments &amp; Replies</string>
+    <string name="my_comments_desc">Review your comments and replies</string>
+    <string name="comment_filter_all">All</string>
+    <string name="comment_filter_comments">Comments</string>
+    <string name="comment_filter_replies">Replies</string>
+    <string name="no_comment_history">You haven\'t posted any comments or replies yet</string>
+    <string name="comment_target_not_found">This comment could not be found and may have been deleted</string>
+    <string name="notifications">Notifications</string>
+    <string name="notification_filter_unread">Unread</string>
+    <string name="notification_filter_replies">Comments &amp; Replies</string>
+    <string name="notification_filter_likes">Likes &amp; Subscriptions</string>
+    <string name="notification_filter_system">System</string>
+    <string name="no_notifications">No notifications</string>
+    <string name="no_system_notifications">No system notifications</string>
+    <string name="notifications_with_unread">Notifications, %1$s unread</string>
+    <string name="profile_with_unread">Profile, %1$s unread</string>
+    <string name="notification_read_failed">Couldn’t mark as read. Please try again</string>
+    <string name="mark_all_read">Mark all read</string>
+    <string name="mark_all_read_title">Mark all as read?</string>
+    <string name="mark_all_read_message">This marks every unread notification as read. This cannot be undone.</string>
+    <string name="all_notifications_read">All notifications marked as read</string>
+    <string name="mark_all_read_failed">Some notifications couldn’t be marked as read. Please try again</string>
+    <string name="notification_type_like">Like</string>
+    <string name="notification_type_reply">Reply</string>
     <string name="hanime_list">New Anime List</string>
     <string name="latest_hanime_list_monthly">%s New Anime List</string>
     <string name="preview_page_updating_getchu_hint">No new anime previews are available right now. You can check the Getchu preview first. Getchu may require a VPN to access normally.</string>
@@ -137,7 +166,7 @@
     <string name="downloading_update_percent">Downloading Update %d%%</string>
     <string name="update_download_failed">Update Download Failed</string>
     <string name="update_download_failed_unknown">Update download failed. Please try again later or download manually from GitHub Releases.</string>
-    <!-- Specific failure reasons for the updater, replacing the old catch-all "update failed" -->
+
     <string name="update_error_rate_limited">GitHub rate limit exceeded, so updates cannot be checked right now. Please try again later (or download manually from GitHub Releases).</string>
     <string name="update_error_bad_credentials">Update check failed: the bundled GitHub token is invalid or expired. Please download manually from GitHub Releases.</string>
     <string name="update_error_forbidden">Update check failed: no permission to access the GitHub update API (build artifact permissions may have been revoked). Please download manually from GitHub Releases.</string>
@@ -182,7 +211,7 @@
     <string name="search_grid_columns_summary">Only effective in tablet mode, adjust the number of columns on search, watch later, liked videos and subscription pages based on screen width</string>
     <string name="search_grid_columns_dialog_hint">Set the number of video grid columns for different screen widths</string>
     <string name="search_grid_columns_current_width_hint">Current device width reference: portrait ~%1$ddp, landscape ~%2$ddp</string>
-    <string name="search_grid_columns_current_bucket_hint">Current hit bucket: portrait %1$s = %2$d columns, landscape %3$s = %4$d columns</string>
+    <string name="search_grid_columns_current_bucket_hint">Current hit bucket — columns: portrait %1$s %2$d, landscape %3$s %4$d</string>
     <string name="search_grid_columns_current_portrait">Current Portrait</string>
     <string name="search_grid_columns_current_landscape">Current Landscape</string>
     <string name="current_slide_sensitivity">Current Sensitivity: %s</string>
@@ -205,7 +234,10 @@
     <string name="h_keyframe_manage">Manage H Keyframes</string>
     <string name="when_countdown_remind">When to Start Countdown Reminder</string>
     <string name="show_prompt_when_countdown">Show Prompt on Countdown</string>
-    <string name="will_remind_before_d_seconds">Will remind %d seconds before countdown</string>
+    <plurals name="will_remind_before_d_seconds">
+        <item quantity="one">Will remind %d second before countdown</item>
+        <item quantity="other">Will remind %d seconds before countdown</item>
+    </plurals>
     <string name="shared_h_keyframes_enable">Use Shared H Keyframes</string>
     <string name="shared_h_keyframe_manage">Manage Shared H Keyframes</string>
     <string name="shared_h_keyframe_manage_tip">Welcome to submit your H Keyframes on GitHub. If you don\'t know how to submit, there are tutorial documents in the discussion area for reference.</string>
@@ -262,56 +294,6 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="use_built_in_hosts_summary">Mapping of hosts to IP provided by the app\nCustom hosts take priority if configured\nVPN? What\'s that?</string>
     <string name="use_backup_media_cdn">Use backup media CDN</string>
     <string name="use_backup_media_cdn_summary">Switch the CDN hosts for images and videos to the backup options to resolve issues where the primary CDN is unavailable on certain networks.</string>
-    <string name="media_cdn_auto_pick">Auto speed test (pick fastest)</string>
-    <string name="media_cdn_auto_pick_summary">Auto speed test: %1$s %2$s</string>
-    <string name="media_cdn_retest">Retest</string>
-    <string name="media_cdn_fastest">Fastest</string>
-    <string name="media_cdn_tab_aliyun">Aliyun current IPs</string>
-    <string name="media_cdn_tab_builtin">Built-in IP pool %1$d</string>
-    <string name="media_cdn_filter_all">All</string>
-    <string name="media_cdn_filter_reachable">Reachable</string>
-    <string name="media_cdn_filter_ipv4">IPv4</string>
-    <string name="media_cdn_filter_ipv6">IPv6</string>
-    <string name="media_cdn_filter_all_regions">All regions</string>
-    <string name="media_cdn_builtin_shown">Showing %1$d / %2$d (TCP 443 test, reachable sorted by latency)</string>
-    <string name="media_cdn_refresh_pool">Refresh pool (check current DoH for new IPs)</string>
-    <string name="media_cdn_refreshing_pool">Refreshing…</string>
-    <string name="media_cdn_manual_fill">Add a single IP</string>
-    <string name="media_cdn_manual_collapse">Collapse</string>
-    <string name="media_cdn_manual_ip_label">IP address</string>
-    <string name="media_cdn_manual_test">Test</string>
-    <string name="media_cdn_manual_testing">Testing…</string>
-    <string name="media_cdn_manual_reachable">%1$s · %2$dms reachable</string>
-    <string name="media_cdn_manual_unreachable">%1$s · unreachable</string>
-    <string name="media_cdn_stop">Stop</string>
-    <string name="media_cdn_scope_note">Applies only to vdownload.hembed.com / the backup CDN77 host; SNI and certificates are unchanged. If a manual IP fails, normal DNS results are tried as fallback.</string>
-    <string name="media_cdn_current_manual">Manual IP pinned: %1$s (source: %2$s)</string>
-    <string name="media_cdn_current_auto">Auto fastest: %1$s %2$s</string>
-    <string name="media_cdn_current_pinned">Pinned: %1$s</string>
-    <string name="media_cdn_current_none">Not pinned; using normal DNS resolution</string>
-    <string name="network_group_site">Site</string>
-    <string name="network_group_media">Media</string>
-    <string name="network_group_diag">Diagnostics</string>
-    <string name="custom_mirror_site_short">Custom mirror site; off uses the default domain</string>
-    <string name="use_backup_media_cdn_short">Switch media CDN hosts to the backup</string>
-    <string name="diag_log_short">Log network/playback timings, off by default</string>
-    <string name="use_built_in_hosts_short">Built-in host mapping from the app</string>
-    <string name="media_cdn_group_video">Video (cdn2020.com)</string>
-    <string name="media_cdn_group_image">Images (hembed)</string>
-    <string name="media_cdn_group_hembed">Media nodes (hembed)</string>
-    <string name="media_cdn_degraded_note">This site\'s video IP pool is not collected yet; using automatic resolution for now.</string>
-    <string name="media_cdn_re_resolve">Re-resolve</string>
-    <string name="media_cdn_summary_two">Video: %1$s; Images: %2$s</string>
-    <string name="media_cdn_summary_auto_only">Auto: %1$s</string>
-    <string name="media_cdn_quick_title">Choose a faster media node</string>
-    <string name="media_cdn_quick_subtitle">Current site: %1$s</string>
-    <string name="media_cdn_quick_last">Last</string>
-    <string name="media_cdn_quick_auto_fastest">Auto (fastest)</string>
-    <string name="media_cdn_quick_more">More nodes ›</string>
-    <string name="media_cdn_quick_skip">Skip</string>
-    <string name="media_cdn_quick_testing">Testing…</string>
-    <string name="media_cdn_quick_testing_progress">Testing all nodes… %1$d/%2$d</string>
-    <string name="media_cdn_more_actions">More</string>
     <string name="custom_hosts">Custom Hosts</string>
     <string name="custom_hosts_format">Multiple IPs separated by commas, e.g. 1.2.3.4,5.6.7.8</string>
     <string name="custom_hosts_empty_summary">Not set (using built-in mapping)</string>
@@ -342,7 +324,10 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="reason_for_download_notification">Please agree to notification permissions to receive download information in time!</string>
     <string name="msg_deny_download_notification">No notifications will be sent during or after the process</string>
     <string name="at_any_time">At Any Time</string>
-    <string name="which_days">%d day(s)</string>
+    <plurals name="which_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d day(s)</item>
+    </plurals>
     <string name="last_update_popup_check_time">Last Update Popup Check Time: \n%s</string>
     <string name="no_update_popup_yet">Haven\'t seen any update popups lately!</string>
     <string name="share_to_others_tip">Copy the following content and share it with others. You can add it to your device by clicking the add button on the top right:\n%s</string>
@@ -383,7 +368,10 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="delete_history">Delete History</string>
     <string name="sure_to_delete_all_histories">Are you sure you want to delete all video watch histories?</string>
     <string name="long_press_to_delete_all_histories">Long press to delete history, the delete button in the upper right corner is responsible for deleting all history!</string>
-    <string name="watch_history_total_count">%1$d records in total</string>
+    <plurals name="watch_history_total_count">
+        <item quantity="one">%1$d record in total</item>
+        <item quantity="other">%1$d records in total</item>
+    </plurals>
     <string name="watch_history_delete_all_title">Clear watch history</string>
     <string name="watch_history_clear_all">Clear all</string>
     <string name="watch_history_empty_title">No watch history yet</string>
@@ -419,8 +407,6 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="interval_must_greater_than_d">Interval too short, must be greater than %ds</string>
     <string name="load_reply_failed">Failed to load replies</string>
     <string name="send_failed">Send Failed!</string>
-    <string name="sending_reply">Sending Reply</string>
-    <string name="send_success">Send Successful!</string>
     <string name="there_is_a_small_issue">There is a small issue…</string>
     <string name="already_in_queue">In Queue</string>
     <string name="added_to_download_queue">Added to download queue</string>
@@ -447,7 +433,7 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="low">Low</string>
     <string name="very_low">Very Low</string>
     <string name="extremely_low">Extremely Low</string>
-    <string name="shared_h_keyframe_detected_msg">Note: If you also have H Keyframes with the same code as the other party, yours will be overwritten\n\nTitle: %1$s\nCode: %2$s\n%3$d moment(s) available</string>
+    <string name="shared_h_keyframe_detected_msg">Note: If you also have H Keyframes with the same code as the other party, yours will be overwritten\n\nTitle: %1$s\nCode: %2$s\nMoments available: %3$d</string>
     <string name="domain_change_tips">Changing the domain name requires restarting the program, otherwise it will not take effect!\n
 Different domains do not share the same cookies, so after changing the domain name, you need to log in again.\n
 So, except for hanime1.me, other domain names may redirect back to hanime1.me at certain times, which may cause cookies to expire\n
@@ -476,7 +462,6 @@ Recommendations are as follows:\n
     <string name="download_error_connect">Unable to connect to the download server. Switch networks or try again later.</string>
     <string name="download_error_cancelled">Download paused.</string>
     <string name="download_error_storage">Unable to write the downloaded file. Check storage space, folder permission, or choose the download folder again.</string>
-    <string name="download_error_range_not_supported">The server cannot resume from the saved position. Delete this task and download it again.</string>
     <string name="download_error_link_invalid">The download link has expired or was rejected by the server. Delete this task and download it again.</string>
     <string name="download_error_file_info">Unable to get file size or download information. Try again later.</string>
     <string name="custom">Custom</string>
@@ -543,13 +528,17 @@ Recommendations are as follows:\n
     <string name="default_video_quilty">Default video resolution</string>
     <string name="my_subscribe">My Subscriptions</string>
     <string name="subscribed_artists_count">Subscribed Artists (%1$d)</string>
+    <string name="special_follow">Special Follow</string>
+    <string name="special_follow_added">Marked as special follow</string>
+    <string name="special_follow_removed">Removed from special follows</string>
+    <string name="special_follow_help">Long-press a subscribed artist\'s avatar to mark them as a special follow; long-press again to remove the mark.\n\nSpecial follows are shown with a pin icon and pinned to the front of the list.\n\nThis mark is stored only on this device and does not change your subscription status on the website.</string>
     <string name="swipe_more">Swipe right</string>
     <string name="my_account">My</string>
     <string name="account_profile">Account</string>
     <string name="username">Username</string>
     <string name="logout">Log out</string>
     <string name="change_avatar">Change avatar</string>
-    <string name="account_stats_summary">%1$d subscribers • %2$d videos</string>
+    <string name="account_stats_summary">Subscribers: %1$d • Videos: %2$d</string>
     <string name="edit_profile">Edit profile</string>
     <string name="update_profile">Update profile</string>
     <string name="change_password">Change password</string>
@@ -563,10 +552,6 @@ Recommendations are as follows:\n
     <string name="changing">Changing…</string>
     <string name="title_activity_manual_cookies">Manual Cookies Input</string>
     <string name="manual_input_cookies">Manual Cookies Input</string>
-    <string name="open_in_browser_login">Open login in browser</string>
-    <string name="webview_load_error_hint">Page failed to load. If your network can\'t reach it directly, open the login in a browser, then use Manual Cookies Input to bring the session back.</string>
-    <string name="browser_login_hint">Google sign-in opened in your browser; when finished, use Manual Cookies Input to bring the session back</string>
-    <string name="open_in_browser_failed">No available browser found</string>
     <string name="cookies_import_desc">Guide</string>
     <string name="cookies_import_title">How to import</string>
     <string name="cookies_import_dismiss">I see</string>
@@ -593,8 +578,14 @@ Recommendations are as follows:\n
     <string name="has_cum">Did you cum?</string>
     <string name="checkin_calendar">Punch-in calendar</string>
     <string name="this_month_checkin">This month\'s check-in</string>
-    <string name="days">%1$d Days</string>
-    <string name="counts">%1$d Times</string>
+    <plurals name="days">
+        <item quantity="one">%1$d Day</item>
+        <item quantity="other">%1$d Days</item>
+    </plurals>
+    <plurals name="counts">
+        <item quantity="one">%1$d Time</item>
+        <item quantity="other">%1$d Times</item>
+    </plurals>
     <string name="has_cum_days">Ejaculation</string>
     <string name="today_checked">Checked in today:</string>
     <string name="times">time(s)</string>
@@ -616,9 +607,18 @@ Recommendations are as follows:\n
     <string name="great_title">Great Work</string>
     <string name="week_streak_title">Weekly Streak</string>
     <string name="keep_going_title">Keep Going</string>
-    <string name="achievement_desc_top">%1$d times this month! You are legendary</string>
-    <string name="achievement_desc_days">%1$d days checked in this month, amazing!</string>
-    <string name="achievement_desc_streak">Best streak: %1$d days! Keep it up</string>
+    <plurals name="achievement_desc_top">
+        <item quantity="one">%1$d time this month! You are legendary</item>
+        <item quantity="other">%1$d times this month! You are legendary</item>
+    </plurals>
+    <plurals name="achievement_desc_days">
+        <item quantity="one">%1$d day checked in this month, amazing!</item>
+        <item quantity="other">%1$d days checked in this month, amazing!</item>
+    </plurals>
+    <plurals name="achievement_desc_streak">
+        <item quantity="one">Best streak: %1$d day! Keep it up</item>
+        <item quantity="other">Best streak: %1$d days! Keep it up</item>
+    </plurals>
     <string name="achievement_desc_keep">Consistency is key, keep checking in!</string>
     <string name="checkin_tip">Long press a date to clear its check-in</string>
     <string name="forgot_title">Forgot to check in?</string>
@@ -626,7 +626,10 @@ Recommendations are as follows:\n
     <string name="forgot_confirm">Add it now</string>
     <string name="forgot_dismiss">Nah</string>
     <string name="suck_back_title">Suck it back?</string>
-    <string name="suck_back_message">%1$s you came %2$d times\nAre you really going to suck it back? 😨</string>
+    <plurals name="suck_back_message">
+        <item quantity="one">%1$s you came %2$d time\nAre you really going to suck it back? 😨</item>
+        <item quantity="other">%1$s you came %2$d times\nAre you really going to suck it back? 😨</item>
+    </plurals>
     <string name="suck_back_confirm">Suck it back!</string>
     <string name="suck_back_dismiss">Never mind</string>
     <string name="suck_back_done">Sucked back, start fresh!</string>
@@ -666,11 +669,20 @@ Recommendations are as follows:\n
     <string name="no_calendar_app">No calendar app found</string>
     <string name="egg_three">3 times! Are you a demon? 👹</string>
     <string name="egg_four">4 times! You\'ve reached enlightenment! 🧘</string>
-    <string name="egg_round">%1$d times! You are a legend! 👑</string>
+    <plurals name="egg_round">
+        <item quantity="one">%1$d time! You are a legend! 👑</item>
+        <item quantity="other">%1$d times! You are a legend! 👑</item>
+    </plurals>
     <string name="nice_title">NICE</string>
     <string name="streak_title">Streak Achieved</string>
-    <string name="egg_god">%1$d times… You\'ve surpassed human limits 🫠</string>
-    <string name="egg_nice">%1$d times! Nice~ 😏</string>
+    <plurals name="egg_god">
+        <item quantity="one">%1$d time… You\'ve surpassed human limits 🫠</item>
+        <item quantity="other">%1$d times… You\'ve surpassed human limits 🫠</item>
+    </plurals>
+    <plurals name="egg_nice">
+        <item quantity="one">%1$d time! Nice~ 😏</item>
+        <item quantity="other">%1$d times! Nice~ 😏</item>
+    </plurals>
     <string name="egg_singles">Happy Singles\' Day… not fapping today? 😢</string>
     <string name="widget_description">Fap tracker widget — check in from home screen</string>
     <string name="add_widget">Add Home Widget</string>
@@ -694,20 +706,25 @@ Recommendations are as follows:\n
     <string name="no_directory_selected">No directory selected, no changes made</string>
     <string name="select_download_folder">Select Your Download Folder</string>
     <string name="select_folder_message">Use the system file picker to choose a folder:\n\n✓ Choose storage location freely\n✓ Download files saved permanently\n✓ Easy to share with other apps\n✓ Uninstalling the app won\'t affect files\n✓ Resume downloads supported\n\nDo not move, rename, or revoke permission for this folder, or you will need to choose it again. Creating a new folder under Downloads or using a custom folder is recommended.</string>
+    <string name="saf_mode_warning_title">SAF Mode Notice</string>
+    <string name="saf_mode_warning">Note: SAF (Storage Access Framework) mode is subject to Android system limitations. Videos are read through the system documents provider, so loading is slower than from the private directory.</string>
     <string name="restore_default_path">Restore Default Storage Path</string>
     <string name="restore_default_message">Confirm to restore to app internal storage?\n\n● Current downloaded files will not be moved\n● Subsequent downloads will save to app internal\n● Files will be cleared when app is uninstalled\n● After selecting external path, you can use file migration feature</string>
     <string name="default_path_restored">Default storage path restored</string>
     <string name="understood">Understood</string>
-    <string name="confirm_import">Confirm Export?</string>
-    <string name="import_warning">Do not close APP during export to avoid file corruption!</string>
-    <string name="import_progress">Export Progress</string>
-    <string name="no_exportable_files">No exportable files in private path</string>
-    <string name="importing">Exporting…</string>
-    <string name="import_complete">Export completed, total %d items</string>
-    <string name="specify_path_first">Please Specify a Path First</string>
-    <string name="path_permission_message">Currently using app internal storage directory or custom path is empty or permission lost</string>
-    <string name="pref_export_downloads_title">Export Download Items</string>
-    <string name="pref_export_downloads_summary">Export all download items from private download directory to custom directory</string>
+    <string name="confirm_migrate_downloads">Start Migration?</string>
+    <string name="migrate_downloads_warning">Download items in the private directory will be migrated to the current custom download directory.\n\nDo not close the app during migration to avoid file corruption!</string>
+    <string name="migrate_downloads_progress">Migration Progress</string>
+    <string name="no_migratable_downloads">No download items in the private directory can be migrated</string>
+    <string name="migrating_downloads">Migrating…</string>
+    <plurals name="migrate_downloads_complete">
+        <item quantity="one">Migration complete, %d download item in total</item>
+        <item quantity="other">Migration complete, %d download items in total</item>
+    </plurals>
+    <string name="migrate_requires_directory_title">Set a Custom Download Directory First</string>
+    <string name="migrate_requires_directory_message">To migrate download items, set an authorized custom download directory (SAF) first. Tap “Download Path” to choose a folder and grant access, then try again.</string>
+    <string name="pref_migrate_downloads_title">Migrate Download Items</string>
+    <string name="pref_migrate_downloads_summary">Migrate download items from the private directory to the custom download directory</string>
     <string name="save_failed_title">Save Failed</string>
     <string name="save_failed_message">Due to external storage permissions or other reasons, the video info file failed to save.\nAutomatically switched to app private path.\nIf you reinstalled the app, try cleaning the Download/Han1meViewer directory and switch download location in settings. Otherwise, continue using private directory and please move out files before uninstalling or clearing data!</string>
     <string name="whats_wrong_with_him">What\'s his problem?</string>
@@ -767,8 +784,18 @@ Recommendations are as follows:\n
     <string name="load_failed_retry">Load failed, please retry</string>
     <string name="refresh_success">Refreshed</string>
     <string name="refresh_failed">Refresh failed</string>
-    <string name="video_count">%d videos</string>
-    <string name="load_complete_with_pages">Load complete, %d pages in total</string>
+    <plurals name="video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
+    <plurals name="reply_count">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <plurals name="load_complete_with_pages">
+        <item quantity="one">Load complete, %d page in total</item>
+        <item quantity="other">Load complete, %d pages in total</item>
+    </plurals>
     <string name="profile_fast">Performance First (fast)</string>
     <string name="profile_gpu_hq">Quality First (gpu-hq)</string>
     <string name="advanced">Advanced</string>
@@ -836,7 +863,6 @@ Recommendations are as follows:\n
     <string name="disable_predictive_back_title">Disable Predictive Back Animation</string>
     <string name="disable_predictive_back_summary">When disabled, dragging the back gesture no longer previews pages; releasing still navigates back normally</string>
     <string name="play_trailer">Play Trailer</string>
-    <string name="load_complete">Load complete !</string>
     <string name="search_video_hint">Search videos…</string>
     <string name="recent_searches">Recent Searches</string>
     <string name="search_no_results">No results found</string>
@@ -844,7 +870,6 @@ Recommendations are as follows:\n
     <string name="show_watched">Show watched</string>
     <string name="search_all_results_watched_hidden">All current results are watched and hidden</string>
     <string name="search_load_failed_with_reason">Load failed: %1$s</string>
-    <string name="load_failed_with_reason">Load failed: %1$s</string>
     <string name="more">More</string>
     <string name="announcement">Announcement</string>
     <string name="announcement_list">Announcement List</string>
@@ -854,7 +879,6 @@ Recommendations are as follows:\n
     <string name="storage_permission_denied_toast">Downloads cannot be saved without storage permission</string>
     <string name="widget_pin_not_supported_manual_add">Some ROMs do not support guided widget pinning. Please add the widget manually.</string>
     <string name="clarity">Clarity</string>
-    <string name="video_version">Version</string>
     <string name="success_value">Success: %1$s</string>
     <string name="previous_year">Previous year</string>
     <string name="next_year">Next year</string>
@@ -916,8 +940,14 @@ Recommendations are as follows:\n
     <string name="select_all">Select All</string>
     <string name="deselect_all">Deselect All</string>
     <string name="move_group">Move Group</string>
-    <string name="confirm_delete_videos">Are you sure you want to delete %d videos?</string>
-    <string name="confirm_move_videos">Are you sure you want to move %1$d videos to group %2$s?</string>
+    <plurals name="confirm_delete_videos">
+        <item quantity="one">Are you sure you want to delete %d video?</item>
+        <item quantity="other">Are you sure you want to delete %d videos?</item>
+    </plurals>
+    <plurals name="confirm_move_videos">
+        <item quantity="one">Are you sure you want to move %1$d video to group %2$s?</item>
+        <item quantity="other">Are you sure you want to move %1$d videos to group %2$s?</item>
+    </plurals>
     <string name="cloudflare_ip_block_warning">We detected that your IP is located in Japan or has been blacklisted by CloudFlare. This is not an issue with the app itself. For security reasons, CloudFlare periodically blocks certain high-risk IP addresses. We recommend switching to a different VPN node or changing your network environment before trying again.</string>
     <string name="cloudflare_network_mismatch">Unable to verify under the current network environment. If you are using built‑in hosts to access the site, please note that the CloudFlare verification page does not currently support custom hosts resolution. This may cause the verification node and the main site to be resolved to different regions, leading to inconsistent access environments and verification failures. This issue cannot be resolved at the moment. Please try switching to a “cleaner” IP or network environment and try again.</string>
     <string name="ssl_handshake_error">SSL secure connection failed. This may be due to incorrect system time, network interception, or certificate verification failure. Please check your time settings and switch to another network environment before retrying.</string>
@@ -941,7 +971,7 @@ Recommendations are as follows:\n
     <string name="backup_import_success">Data backup imported</string>
     <string name="backup_import_failed">Failed to import data backup. Please check whether the file is valid.</string>
     <string name="home_category_layout">Home Section Order and Visibility</string>
-    <string name="home_category_layout_summary">Showing %1$d / %2$d sections</string>
+    <string name="home_category_layout_summary">Sections shown: %1$d / %2$d</string>
     <string name="home_category_layout_dialog_summary">Long press and drag a section to reorder it. Turn off the switch to hide a section.</string>
     <string name="debug">Debug</string>
     <string name="crash_title">Something went wrong…</string>
@@ -972,7 +1002,6 @@ Recommendations are as follows:\n
     <string name="hiss">hiss!</string>
     <string name="growl">hsss-grrr</string>
 
-    <!-- Compose player -->
     <string name="gesture_brightness">Brightness</string>
     <string name="gesture_volume">Volume</string>
     <string name="gesture_progress">Seek</string>
@@ -993,7 +1022,6 @@ Recommendations are as follows:\n
     <string name="not_wifi_tips">You are on a mobile network. Streaming may use cellular data.</string>
     <string name="not_wifi_confirm">Continue</string>
 
-    <!-- ====== Year in Review ====== -->
     <string name="yr_report_of_year">Year in Review %1$d</string>
     <string name="yr_swipe_up_hint">Swipe up to begin</string>
     <string name="yr_swipe_next_hint">Swipe up to continue</string>
@@ -1243,7 +1271,6 @@ Recommendations are as follows:\n
     <string name="yr_launch_dialog_cta">View now</string>
     <string name="yr_launch_dialog_later">Maybe later</string>
 
-    <!-- About -> Recent crashes (records stay on this device) -->
     <string name="about_recent_crashes">Recent crashes</string>
     <string name="about_recent_crashes_none">Great! No crashes recently!</string>
     <string name="crash_kind_java">Java crash</string>
@@ -1278,4 +1305,90 @@ Recommendations are as follows:\n
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
+    <string name="settings_category_content_filter">Content Filter</string>
+    <string name="settings_category_content_filter_desc">Keyword blocking and display behavior</string>
+    <string name="keyword_filter_enabled_title">Enable Keyword Filter</string>
+    <string name="keyword_filter_enabled_summary">When off, no content is blocked</string>
+    <string name="keyword_filter_hide_title">Hide Matched Content</string>
+    <string name="keyword_filter_hide_summary">Off: use a blur mask. On: hide matched content completely.</string>
+    <string name="keyword_filter_titles_title">Block Titles</string>
+    <string name="keyword_filter_titles_summary">Apply to titles in lists and video details</string>
+    <string name="keyword_filter_tags_title">Block Tags</string>
+    <string name="keyword_filter_tags_summary">Mask the entire video detail when a tag matches</string>
+    <string name="keyword_filter_comments_title">Block Comments</string>
+    <string name="keyword_filter_comments_summary">Apply to matching comment content</string>
+    <string name="keyword_filter_section_title">Blocked Keywords (%1$d)</string>
+    <string name="keyword_filter_add">Add Keywords</string>
+    <string name="keyword_filter_add_summary">One keyword per line, effective immediately</string>
+    <string name="keyword_filter_input_label">Keywords</string>
+    <string name="keyword_filter_input_hint">One keyword per line</string>
+    <string name="keyword_filter_remove">Remove keyword “%1$s”</string>
+    <string name="keyword_filter_empty">No keywords yet</string>
+    <string name="keyword_filter_scope_note">Keywords are matched literally, ignoring case and simplified or traditional Chinese variants. Regular expressions are not supported. Applies to Home, Search, Subscriptions, related videos, video details, and comments.</string>
+    <string name="keyword_filter_all_results_blocked">All current results were blocked by keywords</string>
+    <string name="keyword_blocked_title">Title matched a blocked keyword</string>
+    <string name="keyword_blocked_tag">Tag matched a blocked keyword: %1$s</string>
+    <string name="keyword_blocked_tag_separator">, </string>
+    <string name="keyword_blocked_comment">Comment matched a blocked keyword</string>
+    <string name="keyword_blocked_detail_title">Content blocked</string>
+    <string name="keyword_blocked_back">Back</string>
+    <plurals name="keyword_blocked_comments_count">
+        <item quantity="one">%1$d comment blocked</item>
+        <item quantity="other">%1$d comments blocked</item>
+    </plurals>
+    <string name="media_cdn_auto_pick">Auto speed test (pick fastest)</string>
+    <string name="media_cdn_auto_pick_summary">Auto speed test: %1$s %2$s</string>
+    <string name="media_cdn_retest">Retest</string>
+    <string name="media_cdn_fastest">Fastest</string>
+    <string name="media_cdn_tab_aliyun">Aliyun current IPs</string>
+    <string name="media_cdn_tab_builtin">Built-in IP pool %1$d</string>
+    <string name="media_cdn_filter_all">All</string>
+    <string name="media_cdn_filter_reachable">Reachable</string>
+    <string name="media_cdn_filter_ipv4">IPv4</string>
+    <string name="media_cdn_filter_ipv6">IPv6</string>
+    <string name="media_cdn_filter_all_regions">All regions</string>
+    <string name="media_cdn_builtin_shown">Showing %1$d / %2$d (TCP 443 test, reachable sorted by latency)</string>
+    <string name="media_cdn_refresh_pool">Refresh pool (check current DoH for new IPs)</string>
+    <string name="media_cdn_refreshing_pool">Refreshing…</string>
+    <string name="media_cdn_manual_fill">Add a single IP</string>
+    <string name="media_cdn_manual_collapse">Collapse</string>
+    <string name="media_cdn_manual_ip_label">IP address</string>
+    <string name="media_cdn_manual_test">Test</string>
+    <string name="media_cdn_manual_testing">Testing…</string>
+    <string name="media_cdn_manual_reachable">%1$s · %2$dms reachable</string>
+    <string name="media_cdn_manual_unreachable">%1$s · unreachable</string>
+    <string name="media_cdn_stop">Stop</string>
+    <string name="media_cdn_scope_note">Applies only to vdownload.hembed.com / the backup CDN77 host; SNI and certificates are unchanged. If a manual IP fails, normal DNS results are tried as fallback.</string>
+    <string name="media_cdn_current_manual">Manual IP pinned: %1$s (source: %2$s)</string>
+    <string name="media_cdn_current_auto">Auto fastest: %1$s %2$s</string>
+    <string name="media_cdn_current_pinned">Pinned: %1$s</string>
+    <string name="media_cdn_current_none">Not pinned; using normal DNS resolution</string>
+    <string name="network_group_site">Site</string>
+    <string name="network_group_media">Media</string>
+    <string name="network_group_diag">Diagnostics</string>
+    <string name="custom_mirror_site_short">Custom mirror site; off uses the default domain</string>
+    <string name="use_backup_media_cdn_short">Switch media CDN hosts to the backup</string>
+    <string name="diag_log_short">Log network/playback timings, off by default</string>
+    <string name="use_built_in_hosts_short">Built-in host mapping from the app</string>
+    <string name="media_cdn_group_video">Video (cdn2020.com)</string>
+    <string name="media_cdn_group_image">Images (hembed)</string>
+    <string name="media_cdn_group_hembed">Media nodes (hembed)</string>
+    <string name="media_cdn_degraded_note">This site\'s video IP pool is not collected yet; using automatic resolution for now.</string>
+    <string name="media_cdn_re_resolve">Re-resolve</string>
+    <string name="media_cdn_summary_two">Video: %1$s; Images: %2$s</string>
+    <string name="media_cdn_summary_auto_only">Auto: %1$s</string>
+    <string name="media_cdn_quick_title">Choose a faster media node</string>
+    <string name="media_cdn_quick_subtitle">Current site: %1$s</string>
+    <string name="media_cdn_quick_last">Last</string>
+    <string name="media_cdn_quick_auto_fastest">Auto (fastest)</string>
+    <string name="media_cdn_quick_more">More nodes ›</string>
+    <string name="media_cdn_quick_skip">Skip</string>
+    <string name="media_cdn_quick_testing">Testing…</string>
+    <string name="media_cdn_quick_testing_progress">Testing all nodes… %1$d/%2$d</string>
+    <string name="media_cdn_more_actions">More</string>
+    <string name="open_in_browser_login">Open login in browser</string>
+    <string name="webview_load_error_hint">Page failed to load. If your network can\'t reach it directly, open the login in a browser, then use Manual Cookies Input to bring the session back.</string>
+    <string name="browser_login_hint">Google sign-in opened in your browser; when finished, use Manual Cookies Input to bring the session back</string>
+    <string name="open_in_browser_failed">No available browser found</string>
+    <string name="video_version">Version</string>
 </resources>

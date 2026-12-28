@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -180,9 +181,10 @@ fun HanimeVideoPlayer(
     /** 长按倍速激活中（禁用拖动手势）。 */
     var speedBoostActive by remember { mutableStateOf(false) }
 
-    /** 进度条拖动中（冻结控件自动隐藏、手势层拖动）。只在拖动开始/结束时变两次，
-     *  每帧的拖动预览值已下沉到 PlayerBottomBar，不再经父层重组整个播放器。 */
+    /** 进度条拖动中（冻结控件自动隐藏、手势层拖动）。 */
     var sliderDragging by remember { mutableStateOf(false) }
+    /** 拖动中的最新目标值，驱动外层进度轨道与时间文本跟手。 */
+    var sliderDragValue by remember { mutableFloatStateOf(0f) }
 
     // 播放中（含准备/缓冲）保持屏幕常亮；view 为 Activity 共享根 View，
     // 用"最后写入者"所有权避免旧页 onDispose 覆盖新页的常亮标记
@@ -273,12 +275,18 @@ fun HanimeVideoPlayer(
     val controlsVisible = controlsShown && !uiState.isGestureLocked
     // 总时长：起播后走 ticker（progress），起播前回退到预加载回填的 uiState.durationMs
     val duration = progress.durationMs.takeIf { it > 0 } ?: uiState.durationMs
-    // 拖动预览已下沉到底栏内部：父层只传 ticker 实时位置；拖动时 PlayerSlider
-    // 内部的 LaunchedEffect(value) 因 isDragging 不会把 thumb 拉回播放位置。
-    val sliderValue = if (duration > 0) {
+    // 拖动期间轨道和时间文本显示目标位置，而非仍在变化的播放位置。
+    val sliderValue = if (sliderDragging) {
+        sliderDragValue.coerceIn(0f, 1f)
+    } else if (duration > 0) {
         progress.positionMs.toFloat() / duration
     } else {
         0f
+    }
+    val sliderPositionMs = if (sliderDragging && duration > 0) {
+        (sliderDragValue * duration).toLong()
+    } else {
+        progress.positionMs
     }
     val speedLabel = if (uiState.speedIndex == PlayerDefaults.DEF_SPEED_INDEX) {
         stringResource(R.string.speed)
@@ -527,9 +535,7 @@ fun HanimeVideoPlayer(
             exit = fadeOut() + slideOutVertically { it },
         ) {
             PlayerBottomBar(
-                // 拖动预览（时间文字）已在底栏内部按拖动值显示，这里只传实时位置；
-                // seek 仍只在放手时执行一次（onSeekToFraction）。
-                currentTime = PlayerUtils.stringForTime(progress.positionMs),
+                currentTime = PlayerUtils.stringForTime(sliderPositionMs),
                 totalTime = PlayerUtils.stringForTime(duration),
                 durationMs = duration,
                 progress = sliderValue,
@@ -543,6 +549,7 @@ fun HanimeVideoPlayer(
                     sliderDragging = it
                     if (it) controlsShown = true
                 },
+                onSliderValueChange = { sliderDragValue = it },
                 onSeekToFraction = { fraction ->
                     if (duration > 0) {
                         controller.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())

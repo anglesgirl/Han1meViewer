@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
     <string name="home_page">ホーム</string>
     <string name="latest_hanime">最新裏アニメ</string>
     <string name="latest_upload">最新アップロード</string>
@@ -33,12 +34,39 @@
     <string name="expand">展開する</string>
     <string name="series_video">シリーズ作品</string>
     <string name="auto_play_next">自動再生</string>
+    <string name="reverse_series_order">逆順</string>
     <string name="related_video">関連動画</string>
     <string name="related_video_as_tab">関連動画をタブで表示</string>
     <string name="related_video_as_tab_summary">再生ページの「あらすじ・コメント」の後に「関連動画」タブを追加します。タブレット横画面ではタブが右側に移動し、プレイヤーが縦方向の中央に配置されます</string>
     <string name="now_playing">再生中</string>
-    <string name="view_more_replies">返信%1$d件を表示</string>
+    <plurals name="view_more_replies">
+        <item quantity="other">返信%1$d件を表示</item>
+    </plurals>
     <string name="comment_not_found">コメントはありません</string>
+    <string name="my_comments_and_replies">コメントと返信</string>
+    <string name="my_comments_desc">投稿したコメントと返信を確認</string>
+    <string name="comment_filter_all">すべて</string>
+    <string name="comment_filter_comments">コメント</string>
+    <string name="comment_filter_replies">返信</string>
+    <string name="no_comment_history">まだコメントや返信はありません</string>
+    <string name="comment_target_not_found">コメントが見つかりません。削除された可能性があります</string>
+    <string name="notifications">通知</string>
+    <string name="notification_filter_unread">未読</string>
+    <string name="notification_filter_replies">コメントと返信</string>
+    <string name="notification_filter_likes">いいねと登録</string>
+    <string name="notification_filter_system">システム</string>
+    <string name="no_notifications">通知はありません</string>
+    <string name="no_system_notifications">システム通知はありません</string>
+    <string name="notifications_with_unread">通知、未読 %1$s 件</string>
+    <string name="profile_with_unread">マイページ、未読 %1$s 件</string>
+    <string name="notification_read_failed">既読にできませんでした。もう一度お試しください</string>
+    <string name="mark_all_read">すべて既読</string>
+    <string name="mark_all_read_title">すべて既読にしますか？</string>
+    <string name="mark_all_read_message">未読の通知をすべて既読にします。この操作は元に戻せません。</string>
+    <string name="all_notifications_read">すべての通知を既読にしました</string>
+    <string name="mark_all_read_failed">一部の通知を既読にできませんでした。もう一度お試しください</string>
+    <string name="notification_type_like">いいね</string>
+    <string name="notification_type_reply">返信</string>
     <string name="hanime_list">新作リスト</string>
     <string name="latest_hanime_list_monthly">%s 裏アニメ新作リスト</string>
     <string name="preview_page_updating_getchu_hint">現在、新作アニメ予告はありません。先に Getchu の新作予告を確認できます。Getchu へのアクセスには VPN が必要な場合があります。</string>
@@ -137,7 +165,7 @@
     <string name="downloading_update_percent">更新ダウンロード中 %d%%</string>
     <string name="update_download_failed">更新のダウンロードに失敗しました</string>
     <string name="update_download_failed_unknown">更新のダウンロードに失敗しました。しばらくしてから再試行するか、GitHub Releases から手動でダウンロードしてください。</string>
-    <!-- 更新モジュールの具体的なエラー理由：従来の一律「更新失敗」を置き換える -->
+
     <string name="update_error_rate_limited">GitHub のリクエスト回数が上限に達したため、現在は更新を確認できません。しばらくしてから再試行してください（GitHub Releases から手動でダウンロードすることもできます）。</string>
     <string name="update_error_bad_credentials">更新確認に失敗しました：組み込みの GitHub トークンが無効か期限切れです。GitHub Releases から手動でダウンロードしてください。</string>
     <string name="update_error_forbidden">更新確認に失敗しました：GitHub の更新 API にアクセスする権限がありません（ビルド成果物の権限が失効した可能性があります）。GitHub Releases から手動でダウンロードしてください。</string>
@@ -205,7 +233,9 @@
     <string name="h_keyframe_manage">キーHフレーム管理</string>
     <string name="when_countdown_remind">カウントダウン通知のタイミング</string>
     <string name="show_prompt_when_countdown">カウントダウン時に表示</string>
-    <string name="will_remind_before_d_seconds">%d 秒前からカウントダウン通知</string>
+    <plurals name="will_remind_before_d_seconds">
+        <item quantity="other">%d 秒前からカウントダウン通知</item>
+    </plurals>
     <string name="shared_h_keyframes_enable">共有キーHフレームを使用</string>
     <string name="shared_h_keyframe_manage">共有キーHフレーム管理</string>
     <string name="shared_h_keyframe_manage_tip">GitHubでキーHフレームを投稿してください。投稿方法がわからない場合は、ディスカッションにマニュアルがあります</string>
@@ -296,7 +326,9 @@
     <string name="reason_for_download_notification">通知権限を許可して、ダウンロード情報を即時受信！</string>
     <string name="msg_deny_download_notification">進行状況や完了時に通知されません</string>
     <string name="at_any_time">いつでも</string>
-    <string name="which_days">%d日</string>
+    <plurals name="which_days">
+        <item quantity="other">%d日</item>
+    </plurals>
     <string name="last_update_popup_check_time">最終更新ポップアップ表示時刻：\n%s</string>
     <string name="no_update_popup_yet">最近更新ポップアップは表示されていません</string>
     <string name="share_to_others_tip">以下の内容をコピーして共有できます。右上の追加ボタンからデバイスに保存可：\n%s</string>
@@ -337,7 +369,9 @@
     <string name="delete_history">履歴削除</string>
     <string name="sure_to_delete_all_histories">すべての視聴履歴を削除しますか🤔</string>
     <string name="long_press_to_delete_all_histories">長押しで履歴削除、右上の削除ボタンは全履歴削除用！</string>
-    <string name="watch_history_total_count">全 %1$d 件</string>
+    <plurals name="watch_history_total_count">
+        <item quantity="other">全 %1$d 件</item>
+    </plurals>
     <string name="watch_history_delete_all_title">視聴履歴をすべて削除</string>
     <string name="watch_history_clear_all">すべて削除</string>
     <string name="watch_history_empty_title">視聴履歴はまだありません</string>
@@ -373,8 +407,6 @@
     <string name="interval_must_greater_than_d">間隔が短すぎます、%ds以上必須</string>
     <string name="load_reply_failed">返信の読み込みに失敗</string>
     <string name="send_failed">送信失敗！</string>
-    <string name="sending_reply">返信送信中</string>
-    <string name="send_success">送信成功！</string>
     <string name="there_is_a_small_issue">問題が発生しました…</string>
     <string name="already_in_queue">キューに存在</string>
     <string name="added_to_download_queue">ダウンロードキューに追加しました</string>
@@ -434,7 +466,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="download_error_connect">ダウンロードサーバーに接続できません。ネットワークを切り替えるか、後でもう一度お試しください。</string>
     <string name="download_error_cancelled">ダウンロードを一時停止しました。</string>
     <string name="download_error_storage">ダウンロードファイルを書き込めません。空き容量、フォルダ権限、またはダウンロード先を確認してください。</string>
-    <string name="download_error_range_not_supported">サーバーが保存位置からの再開に対応していません。このタスクを削除して再ダウンロードしてください。</string>
     <string name="download_error_link_invalid">ダウンロードリンクの有効期限が切れたか、サーバーに拒否されました。このタスクを削除して再ダウンロードしてください。</string>
     <string name="download_error_file_info">ファイルサイズまたはダウンロード情報を取得できません。後でもう一度お試しください。</string>
     <string name="custom">カスタム</string>
@@ -501,6 +532,10 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="default_video_quilty">デフォルト解像度</string>
     <string name="my_subscribe">マイフォロー</string>
     <string name="subscribed_artists_count">フォロー中の作者（%1$d）</string>
+    <string name="special_follow">特別フォロー</string>
+    <string name="special_follow_added">特別フォローに設定しました</string>
+    <string name="special_follow_removed">特別フォローを解除しました</string>
+    <string name="special_follow_help">フォロー中の作者のアバターを長押しすると「特別フォロー」に設定できます。もう一度長押しすると解除できます。\n\n特別フォローの作者にはピンアイコンが表示され、リストの先頭に並びます。\n\nこの設定は端末内にのみ保存され、サイト上のフォロー状態は変更されません。</string>
     <string name="swipe_more">右へスワイプ</string>
     <string name="my_account">マイ</string>
     <string name="account_profile">アカウント</string>
@@ -521,10 +556,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="changing">変更中…</string>
     <string name="title_activity_manual_cookies">手動クッキー入力</string>
     <string name="manual_input_cookies">手動クッキー入力</string>
-    <string name="open_in_browser_login">ブラウザでログインを開く</string>
-    <string name="webview_load_error_hint">ページの読み込みに失敗しました。直接接続できないネットワークではブラウザでログインを開き、完了後に手動でCookieを入力してログイン状態を持ち帰ってください。</string>
-    <string name="browser_login_hint">ブラウザでGoogleログインを開きました。完了後は手動でCookieを入力してログイン状態を持ち帰ってください</string>
-    <string name="open_in_browser_failed">利用可能なブラウザが見つかりません</string>
     <string name="import_cookies_intro">このインポート方法はcloudflareによるログイン遮断も緩和可能\n1. ウェブ版ログイン後、Cookiesを取得（方法は問わず、携帯/PC可）。\n2. フォーマットは大体図の通り。注意！前後にダブルクォーテーションを含まず、フォーマット後のCookiesシーケンスではないこと。\n「手動インポート」ボタンを使用。\nインポート後ページ再読み込みで未ログイン状態の場合は、Cookiesを確認。</string>
     <string name="cookies_import_desc">ガイド図</string>
     <string name="cookies_import_title">インポート方法</string>
@@ -551,8 +582,12 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="has_cum">冲いましたか</string>
     <string name="checkin_calendar">チェックインカレンダー</string>
     <string name="this_month_checkin">今月のチェックイン</string>
-    <string name="days">%1$d 日</string>
-    <string name="counts">%1$d 回</string>
+    <plurals name="days">
+        <item quantity="other">%1$d 日</item>
+    </plurals>
+    <plurals name="counts">
+        <item quantity="other">%1$d 回</item>
+    </plurals>
     <string name="has_cum_days">総射精</string>
     <string name="today_checked">本日チェックイン済：</string>
     <string name="times">回</string>
@@ -574,9 +609,15 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="great_title">素晴らしい</string>
     <string name="week_streak_title">週間連続</string>
     <string name="keep_going_title">頑張ろう</string>
-    <string name="achievement_desc_top">今月累計%1$d回！あなたはレジェンドです</string>
-    <string name="achievement_desc_days">今月%1$d日チェックイン、素晴らしい！</string>
-    <string name="achievement_desc_streak">最長連続%1$d日！その調子で</string>
+    <plurals name="achievement_desc_top">
+        <item quantity="other">今月累計%1$d回！あなたはレジェンドです</item>
+    </plurals>
+    <plurals name="achievement_desc_days">
+        <item quantity="other">今月%1$d日チェックイン、素晴らしい！</item>
+    </plurals>
+    <plurals name="achievement_desc_streak">
+        <item quantity="other">最長連続%1$d日！その調子で</item>
+    </plurals>
     <string name="achievement_desc_keep">継続は力なり、チェックインを続けよう！</string>
     <string name="checkin_tip">日付を長押しでチェックインをクリア</string>
     <string name="forgot_title">チェックイン忘れた？</string>
@@ -584,7 +625,9 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="forgot_confirm">今すぐ追加</string>
     <string name="forgot_dismiss">いいえ</string>
     <string name="suck_back_title">吸い戻す？</string>
-    <string name="suck_back_message">%1$s に %2$d 回イった\n本当に吸い戻すの？😨</string>
+    <plurals name="suck_back_message">
+        <item quantity="other">%1$s に %2$d 回イった\n本当に吸い戻すの？😨</item>
+    </plurals>
     <string name="suck_back_confirm">吸い戻す！</string>
     <string name="suck_back_dismiss">やめる</string>
     <string name="suck_back_done">吸い戻しました、リセット！</string>
@@ -620,11 +663,17 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="no_calendar_app">カレンダーアプリが見つかりません</string>
     <string name="egg_three">3回！あなたは悪魔ですか？👹</string>
     <string name="egg_four">9回！悟りを開きました！🧘</string>
-    <string name="egg_round">%1$d回達成！あなたは伝説です！👑</string>
+    <plurals name="egg_round">
+        <item quantity="other">%1$d回達成！あなたは伝説です！👑</item>
+    </plurals>
     <string name="nice_title">NICE</string>
     <string name="streak_title">連続達成</string>
-    <string name="egg_god">%1$d回…もう人間の限界を超えた 🫠</string>
-    <string name="egg_nice">%1$d回！ナイス～ 😏</string>
+    <plurals name="egg_god">
+        <item quantity="other">%1$d回…もう人間の限界を超えた 🫠</item>
+    </plurals>
+    <plurals name="egg_nice">
+        <item quantity="other">%1$d回！ナイス～ 😏</item>
+    </plurals>
     <string name="egg_singles">独身の日おめでとう…今日はシコらないの？😢</string>
     <string name="widget_description">オナニー記録ウィジェット — ホーム画面からチェックイン</string>
     <string name="add_widget">ウィジェットを追加</string>
@@ -648,20 +697,24 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="no_directory_selected">ディレクトリ未選択、変更なし</string>
     <string name="select_download_folder">ダウンロードフォルダ選択</string>
     <string name="select_folder_message">システムファイルピッカーでフォルダを指定：\n\n✓ 保存場所を自由に選択\n✓ ダウンロードファイルを永続保存\n✓ 他アプリとの共有が簡単\n✓ アプリ削除後もファイルに影響なし\n✓ レジュームダウンロード対応\n\nこのフォルダを移動、名前変更、または権限解除しないでください。解除した場合は再選択が必要です。Downloads 配下の新規フォルダ、またはカスタムフォルダの利用を推奨します。</string>
+    <string name="saf_mode_warning_title">SAF モードの注意</string>
+    <string name="saf_mode_warning">注意：SAF（ストレージ アクセス フレームワーク）モードは Android のシステム制限を受けます。動画はシステムのドキュメントプロバイダー経由で読み込まれるため、プライベートディレクトリより読み込みが遅くなります。</string>
     <string name="restore_default_path">デフォルト保存先に復元</string>
     <string name="restore_default_message">アプリ内部ストレージに復元しますか？\n\n● 現在のダウンロードファイルは移動されない\n● 以降のダウンロードはアプリ内部に保存\n● アプリ削除でファイルも削除\n● 外部パス選択後、ファイル移行機能で移動可</string>
     <string name="default_path_restored">デフォルト保存先復元済</string>
     <string name="understood">了解</string>
-    <string name="confirm_import">エクスポートしますか？</string>
-    <string name="import_warning">エクスポート中はAPPを閉じないで！ファイル破損の原因に！</string>
-    <string name="import_progress">エクスポート進捗</string>
-    <string name="no_exportable_files">プライベートパス内にエクスポート可能ファイルなし</string>
-    <string name="importing">エクスポート中…</string>
-    <string name="import_complete">エクスポート完了、計%d個</string>
-    <string name="specify_path_first">まずパスを指定</string>
-    <string name="path_permission_message">現在アプリ内部ストレージまたはカスタムパスが空、または権限消失</string>
-    <string name="pref_export_downloads_title">ダウンロード項目エクスポート</string>
-    <string name="pref_export_downloads_summary">プライベートダウンロードディレクトリ内の全ダウンロード項目をカスタムディレクトリにエクスポート</string>
+    <string name="confirm_migrate_downloads">ダウンロード項目を移行しますか？</string>
+    <string name="migrate_downloads_warning">プライベートディレクトリ内のダウンロード項目を現在のカスタムダウンロードディレクトリへ移行します。\n\n移行中は APP を閉じないでください。ファイルが破損する可能性があります！</string>
+    <string name="migrate_downloads_progress">移行進捗</string>
+    <string name="no_migratable_downloads">プライベートディレクトリ内に移行可能なダウンロード項目はありません</string>
+    <string name="migrating_downloads">移行中…</string>
+    <plurals name="migrate_downloads_complete">
+        <item quantity="other">移行完了、計%d個のダウンロード項目</item>
+    </plurals>
+    <string name="migrate_requires_directory_title">先にカスタムダウンロードディレクトリを設定してください</string>
+    <string name="migrate_requires_directory_message">ダウンロード項目を移行するには、権限が付与されたカスタムダウンロードディレクトリ（SAF）が必要です。「ダウンロード先」からフォルダを選択してアクセス権限を付与してから、もう一度お試しください。</string>
+    <string name="pref_migrate_downloads_title">ダウンロード項目の移行</string>
+    <string name="pref_migrate_downloads_summary">アプリのプライベートディレクトリ内のダウンロード項目をカスタムダウンロードディレクトリへ移行</string>
     <string name="save_failed_title">保存失敗</string>
     <string name="save_failed_message">外部ストレージ権限或其他原因により、動画情報ファイル保存失敗。\n自動でアプリプライベートパスに切替。\nアプリ再インストールの場合はDownload/Han1meViewerディレクトリ削除後、設定でダウンロード場所切替再試行。否则プライベートディレクトリ使用継続。アプリ削除或データクリア前にはファイル移出必須！</string>
     <string name="whats_wrong_with_him">彼はどうかしましたか？</string>
@@ -721,8 +774,15 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="load_failed_retry">読み込み失敗、再試行してください</string>
     <string name="refresh_success">更新に成功しました</string>
     <string name="refresh_failed">更新に失敗しました</string>
-    <string name="video_count">%d本の動画</string>
-    <string name="load_complete_with_pages">読み込み完了、全%dページ</string>
+    <plurals name="video_count">
+        <item quantity="other">%d本の動画</item>
+    </plurals>
+    <plurals name="reply_count">
+        <item quantity="other">返信 %d 件</item>
+    </plurals>
+    <plurals name="load_complete_with_pages">
+        <item quantity="other">読み込み完了、全%dページ</item>
+    </plurals>
     <string name="profile_fast">パフォーマンス優先 (fast)</string>
     <string name="profile_gpu_hq">画質優先 (gpu-hq)</string>
     <string name="advanced">詳細設定</string>
@@ -779,7 +839,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="disable_predictive_back_title">予測型バックアニメーションを無効化</string>
     <string name="disable_predictive_back_summary">無効にすると、バックジェスチャーのドラッグ中にページプレビューが表示されなくなります（指を離すと通常どおり戻ります）</string>
     <string name="play_trailer">予告編を再生</string>
-    <string name="load_complete">読み込み完了！</string>
     <string name="search_video_hint">動画を検索…</string>
     <string name="recent_searches">最近の検索</string>
     <string name="search_no_results">検索結果が見つかりません</string>
@@ -787,7 +846,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="show_watched">視聴済みを表示</string>
     <string name="search_all_results_watched_hidden">現在の検索結果はすべて視聴済みのため非表示にしました</string>
     <string name="search_load_failed_with_reason">読み込み失敗：%1$s</string>
-    <string name="load_failed_with_reason">読み込み失敗：%1$s</string>
     <string name="more">もっと見る</string>
     <string name="announcement">お知らせ</string>
     <string name="announcement_list">お知らせ一覧</string>
@@ -797,7 +855,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="storage_permission_denied_toast">ストレージ権限がないとダウンロードを保存できません</string>
     <string name="widget_pin_not_supported_manual_add">一部のROMはウィジェットのガイド付き追加に対応していません。手動で追加してください。</string>
     <string name="clarity">画質</string>
-    <string name="video_version">バージョン</string>
     <string name="success_value">成功：%1$s</string>
     <string name="previous_year">前年</string>
     <string name="next_year">翌年</string>
@@ -859,8 +916,12 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="select_all">すべて選択</string>
     <string name="deselect_all">すべて選択解除</string>
     <string name="move_group">グループ移動</string>
-    <string name="confirm_delete_videos">%d 件の動画を削除してもよろしいですか？</string>
-    <string name="confirm_move_videos">%1$d 件の動画をグループ %2$s に移動してもよろしいですか？</string>
+    <plurals name="confirm_delete_videos">
+        <item quantity="other">%d 件の動画を削除してもよろしいですか？</item>
+    </plurals>
+    <plurals name="confirm_move_videos">
+        <item quantity="other">%1$d 件の動画をグループ %2$s に移動してもよろしいですか？</item>
+    </plurals>
     <string name="cloudflare_ip_block_warning">お客様のIPアドレスが日本に所在しているか、CloudFlareのブラックリストに登録されている可能性があります。これはアプリ自体の問題ではありません。CloudFlareはセキュリティ上の理由から、定期的に特定の高リスクIPアドレスをブロックします。別のVPNノードに切り替えるか、ネットワーク環境を変更してからもう一度お試しください。</string>
     <string name="cloudflare_network_mismatch">現在のネットワーク環境では検証を通過できません。内蔵hostsを利用してアクセスしている場合、CloudFlare検証ページはカスタムhostsによる名前解決をサポートしていないため、検証ノードとアプリ本体が異なるリージョンに解決され、アクセス環境が統一されず検証に失敗する可能性があります。この問題は現時点では解決できません。より「クリーンな」IPまたはネットワーク環境に切り替えてから再試行してください。</string>
     <string name="ssl_handshake_error">SSLセキュア接続に失敗しました。システム時刻の異常、ネットワークの傍受、または証明書検証の失敗が考えられます。時刻設定を確認し、別のネットワーク環境に切り替えてから再試行してください。</string>
@@ -926,7 +987,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="hiss">シャーッ</string>
     <string name="growl">シャーッ</string>
 
-    <!-- Compose プレーヤー -->
     <string name="gesture_brightness">明るさ</string>
     <string name="gesture_volume">音量</string>
     <string name="gesture_progress">シーク</string>
@@ -947,7 +1007,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="not_wifi_tips">モバイルネットワークに接続しています。再生にはデータ通信が発生します</string>
     <string name="not_wifi_confirm">再生する</string>
 
-    <!-- ====== 年間まとめ Year in Review ====== -->
     <string name="yr_report_of_year">%1$d 年間レポート</string>
     <string name="yr_swipe_up_hint">上にスワイプで開始</string>
     <string name="yr_swipe_next_hint">上にスワイプで次へ</string>
@@ -1193,7 +1252,6 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="yr_launch_dialog_cta">今すぐ見る</string>
     <string name="yr_launch_dialog_later">また後で</string>
 
-    <!-- について -> 最近のクラッシュ（記録は端末内にのみ保存） -->
     <string name="about_recent_crashes">最近のクラッシュ</string>
     <string name="about_recent_crashes_none">良かった！最近クラッシュは発生していません！</string>
     <string name="crash_kind_java">Java クラッシュ</string>
@@ -1224,4 +1282,39 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <plurals name="crash_time_days_ago">
         <item quantity="other">%1$d 日前</item>
     </plurals>
+    <string name="settings_category_content_filter">コンテンツフィルター</string>
+    <string name="settings_category_content_filter_desc">キーワードブロックと表示方法</string>
+    <string name="keyword_filter_enabled_title">キーワードフィルターを有効にする</string>
+    <string name="keyword_filter_enabled_summary">オフにすると何もブロックされません</string>
+    <string name="keyword_filter_hide_title">一致したコンテンツを非表示</string>
+    <string name="keyword_filter_hide_summary">オフ：ぼかしマスク／オン：完全に非表示</string>
+    <string name="keyword_filter_titles_title">タイトルをブロック</string>
+    <string name="keyword_filter_titles_summary">リストと動画詳細のタイトルに適用</string>
+    <string name="keyword_filter_tags_title">タグをブロック</string>
+    <string name="keyword_filter_tags_summary">動画詳細でタグが一致した場合、詳細全体をマスク</string>
+    <string name="keyword_filter_comments_title">コメントをブロック</string>
+    <string name="keyword_filter_comments_summary">コメント内容が一致した場合に適用</string>
+    <string name="keyword_filter_section_title">ブロックするキーワード（%1$d）</string>
+    <string name="keyword_filter_add">キーワードを追加</string>
+    <string name="keyword_filter_add_summary">1行に1つ入力するとすぐに反映されます</string>
+    <string name="keyword_filter_input_label">キーワード</string>
+    <string name="keyword_filter_input_hint">1行に1つ入力</string>
+    <string name="keyword_filter_remove">キーワード「%1$s」を削除</string>
+    <string name="keyword_filter_empty">キーワードはまだありません</string>
+    <string name="keyword_filter_scope_note">キーワードは大文字小文字や簡体字・繁体字の違いを無視して、部分一致で判定します。正規表現は使用できません。ホーム、検索、フォロー、関連動画、動画詳細、コメントに適用されます。</string>
+    <string name="keyword_filter_all_results_blocked">現在の結果はすべてキーワードによりブロックされました</string>
+    <string name="keyword_blocked_title">タイトルがブロック対象のキーワードに一致しました</string>
+    <string name="keyword_blocked_tag">タグがブロック対象のキーワードに一致しました：%1$s</string>
+    <string name="keyword_blocked_tag_separator">、</string>
+    <string name="keyword_blocked_comment">コメントがブロック対象のキーワードに一致しました</string>
+    <string name="keyword_blocked_detail_title">このコンテンツはブロックされています</string>
+    <string name="keyword_blocked_back">前のページに戻る</string>
+    <plurals name="keyword_blocked_comments_count">
+        <item quantity="other">%1$d 件のコメントをブロックしました</item>
+    </plurals>
+    <string name="open_in_browser_login">ブラウザでログインを開く</string>
+    <string name="webview_load_error_hint">ページの読み込みに失敗しました。直接接続できないネットワークではブラウザでログインを開き、完了後に手動でCookieを入力してログイン状態を持ち帰ってください。</string>
+    <string name="browser_login_hint">ブラウザでGoogleログインを開きました。完了後は手動でCookieを入力してログイン状態を持ち帰ってください</string>
+    <string name="open_in_browser_failed">利用可能なブラウザが見つかりません</string>
+    <string name="video_version">バージョン</string>
 </resources>

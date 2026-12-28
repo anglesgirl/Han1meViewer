@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.model.VideoItemType
+import com.yenaly.han1meviewer.ui.component.filter.KeywordBlockedMask
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.ui.component.preview.fakeVideosItem
 import com.yenaly.han1meviewer.util.text.DisplayTextLocalizer
@@ -49,6 +50,7 @@ import com.yenaly.han1meviewer.util.text.DisplayTextLocalizer
  * @param isHorizontalCard 是否为水平卡片布局，默认为 true
  * @param onClickVideosItem 点击回调，参数为视频 ID
  * @param onLongClickVideosItem 长按回调，参数为视频 ID 和视频标题
+ * @param isKeywordBlocked 标题是否命中关键词屏蔽，命中时绘制模糊遮罩
  */
 @Composable
 fun VideoCardItem(
@@ -57,6 +59,7 @@ fun VideoCardItem(
     isHorizontalCard: Boolean = true,
     isWatched: Boolean = false,
     isPlaying: Boolean = false,
+    isKeywordBlocked: Boolean = false,
     onClickVideosItem: (String) -> Unit,
     onLongClickVideosItem: (String, String) -> Unit,
 ) {
@@ -77,181 +80,187 @@ fun VideoCardItem(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        KeywordBlockedMask(
+            blocked = isKeywordBlocked,
+            message = stringResource(R.string.keyword_blocked_title),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(imageAspectRatio),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                RetryableImage(
-                    model = videoItem.coverUrl,
-                    contentDescription = videoItem.title,
-                    modifier = Modifier.fillMaxSize(),
-                    placeholder = painterResource(R.drawable.h_chan_loading),
-                    error = painterResource(R.drawable.h_chan_load_failed),
-                    contentScale = ContentScale.FillWidth,
-                )
-
-                if (isWatched) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 6.dp, end = 6.dp)
-                            .background(
-                                color = Color.Black.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(4.dp)
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.played),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-
-                // 底部半透明遮罩（播放量和时长）
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                            ),
-                        )
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .aspectRatio(imageAspectRatio),
                 ) {
-                    videoItem.views?.let {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_baseline_play_circle_outline_24),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(iconSize),
-                        )
-                        Text(
-                            modifier = Modifier.padding(horizontal = 2.dp),
-                            text = DisplayTextLocalizer.localizeViews(it),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = textFontSize,
-                        )
-                    }
+                    RetryableImage(
+                        model = videoItem.coverUrl,
+                        contentDescription = videoItem.title,
+                        modifier = Modifier.fillMaxSize(),
+                        placeholder = painterResource(R.drawable.h_chan_loading),
+                        error = painterResource(R.drawable.h_chan_load_failed),
+                        contentScale = ContentScale.FillWidth,
+                    )
 
-                    Spacer(modifier = Modifier.weight(1f))
-                    videoItem.duration?.let {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_baseline_access_time_24),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(iconSize),
-                        )
-                        Text(
-                            modifier = Modifier.padding(horizontal = 2.dp),
-                            text = it,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = textFontSize,
-                        )
-                    }
-                }
-                if (isPlaying) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(Color.Black.copy(alpha = 0.5f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
+                    if (isWatched) {
+                        Box(
                             modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
                                 .background(
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                    shape = RoundedCornerShape(20.dp)
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(4.dp)
                                 )
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_baseline_play_circle_outline_24),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = stringResource(R.string.now_playing),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontSize = 12.sp,
+                                text = stringResource(R.string.played),
+                                color = Color.White,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                     }
-                }
-            }
 
-            Text(
-                text = videoItem.title,
-                maxLines = 2,
-                minLines = 2,
-                style = MaterialTheme.typography.titleSmall,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-            )
-            Text(
-                text = videoItem.currentArtist ?: "作者",
-                maxLines = 1,
-                style = MaterialTheme.typography.labelSmall,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-            )
+                    // 底部半透明遮罩（播放量和时长）
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    ),
+                                ),
+                            )
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                        videoItem.views?.let {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_baseline_play_circle_outline_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(iconSize),
+                            )
+                            Text(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                text = DisplayTextLocalizer.localizeViews(it),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = textFontSize,
+                            )
+                        }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(horizontal = 8.dp)
-                    .fillMaxWidth(),
-            ) {
-                videoItem.reviews?.takeIf { it.isNotEmpty() }?.let { reviewsText ->
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_baseline_thumb_up_alt_24),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(iconSize),
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        text = reviewsText,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                        Spacer(modifier = Modifier.weight(1f))
+                        videoItem.duration?.let {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_baseline_access_time_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(iconSize),
+                            )
+                            Text(
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                text = it,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = textFontSize,
+                            )
+                        }
+                    }
+                    if (isPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .background(
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                        shape = RoundedCornerShape(20.dp)
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_baseline_play_circle_outline_24),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.now_playing),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                if (!videoItem.uploadTime.isNullOrEmpty()) {
-                    Text(
-                        text = DisplayTextLocalizer.localizeRelativeTime(videoItem.uploadTime!!),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+
+                Text(
+                    text = videoItem.title,
+                    maxLines = 2,
+                    minLines = 2,
+                    style = MaterialTheme.typography.titleSmall,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                )
+                Text(
+                    text = videoItem.currentArtist ?: "作者",
+                    maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .fillMaxWidth(),
+                ) {
+                    videoItem.reviews?.takeIf { it.isNotEmpty() }?.let { reviewsText ->
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_baseline_thumb_up_alt_24),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(iconSize),
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = reviewsText,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (!videoItem.uploadTime.isNullOrEmpty()) {
+                        Text(
+                            text = DisplayTextLocalizer.localizeRelativeTime(videoItem.uploadTime!!),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }

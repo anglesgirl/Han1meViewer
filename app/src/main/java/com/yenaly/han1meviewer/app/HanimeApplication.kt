@@ -3,7 +3,7 @@ package com.yenaly.han1meviewer.app
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Process
+import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
@@ -11,6 +11,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.developer.crashx.config.CrashConfig
 import com.google.firebase.Firebase
 import com.google.firebase.analytics.analytics
@@ -28,11 +29,12 @@ import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.UPDATE_NOTIFICATION_CHANNEL
 import com.yenaly.han1meviewer.base.AppLocale
 import com.yenaly.han1meviewer.base.BaseApplication
+import coil3.annotation.ExperimentalCoilApi
 import com.yenaly.han1meviewer.logic.network.HDns
-import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.CdnHostRewriter
-import com.yenaly.han1meviewer.logic.network.ech.OkHttpImageFetcher
 import com.yenaly.han1meviewer.logic.network.ech.StartupCdnOptimizer
+import com.yenaly.han1meviewer.logic.network.NoFailureCacheStrategy
+import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.interceptor.UserAgentInterceptor
 import com.yenaly.han1meviewer.logic.prefs.AppSettingsStore
 import com.yenaly.han1meviewer.logic.prefs.isMainProcess
@@ -68,6 +70,8 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
         get() = Configuration.Builder().setWorkerFactory(hiltWorkerFactory).build()
 
     companion object {
+        const val TAG = "HanimeApplication"
+
         /**
          * 全局图片内存缓存上限。
          *
@@ -77,6 +81,7 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
         private const val IMAGE_MEMORY_CACHE_BYTES = 32L * 1024 * 1024
     }
 
+    @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: Context): ImageLoader {
         return ImageLoader.Builder(context)
             .memoryCache {
@@ -84,24 +89,23 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
                     .maxSizeBytes(IMAGE_MEMORY_CACHE_BYTES)
                     .build()
             }
-            // 下载封面等非 Compose 场景统一走全局 ImageLoader，
-            // 在这里挂上 HDns 与超时等网络配置；手动注册的组件排在
-            // ServiceLoader 默认组件之前，会优先生效。
-            // 图片走 OkHttp/H2 直取（2026-12-06，用户令移除全部 H3）：
-            // 之前优先 kathttp3（H3/QUIC），但 H3 在用户网络上握手成功、
-            // 传数据 30 秒读超时，同一节点 H2 却正常；图片与视频一致，
-            // 全走 OkHttp/H2（HDns + CdnHostRewriter），不再试 H3。
+            // 下载封面等非 Compose 场景统一走全局 ImageLoader，在这里挂上 HDns、超时与应用统一的 UA
+            //（代理沿用全局默认的 ProxySelector）。
+            // 缓存策略换成 NoFailureCacheStrategy：Coil 默认会把 410 等失败响应写进磁盘缓存并直接复用，
+            // 封面一旦 410 过就会一直失败（不走网络、换令牌无效），这里只缓存 2xx 并忽略已缓存的失败。
+            // 手动注册的组件排在 ServiceLoader 默认组件之前，会优先生效。
             .components {
                 add(
-                    OkHttpImageFetcher.Factory(
-                        OkHttpClient.Builder()
-                            .connectTimeout(5, TimeUnit.SECONDS)
-                            .dns(HDns())
-                            // 封面/头像全在 vdownload.hembed.com（移动按 SNI 封），与登录页
-                            // 图片同一根因：改写到 CDN77 备用域名再握手（与 HyWebViewHelper 同理）。
-                            .addInterceptor(CdnHostRewriter())
-                            .addInterceptor(UserAgentInterceptor)
-                            .build()
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = {
+                            OkHttpClient.Builder()
+                                .connectTimeout(5, TimeUnit.SECONDS)
+                                .dns(HDns())
+                                .addInterceptor(CdnHostRewriter())
+                                .addInterceptor(UserAgentInterceptor)
+                                .build()
+                        },
+                        cacheStrategy = { NoFailureCacheStrategy },
                     )
                 )
             }
@@ -146,16 +150,13 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory, Confi
         super.onCreate()
         if (!isMainProcess()) return
         initCrashX()
-        // 启动时媒体 CDN 优选（2026-12-08）：后台解析 + 测速选最快 IP，
-        // 每次打开都做一次，不等播不了再去设置里看；含备用 CDN 默认开
-        // 的一次性迁移。失败静默保留上次结果。
+        // 启动时后台解析并测速媒体 CDN，失败时保留上次结果。
         StartupCdnOptimizer.start()
         ThemeUtils.applyDarkModeFromPreferences(this)
         ProxySelector.setDefault(HProxySelector(settingsStore))
         HProxySelector.rebuildNetwork()
         initFirebase()
         initNotificationChannel()
-
         val selected = Preferences.fakeLauncherIcon
         switchLauncher(selected)
         CrashRecorder.init(this)

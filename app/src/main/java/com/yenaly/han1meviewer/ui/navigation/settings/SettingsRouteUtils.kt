@@ -51,7 +51,7 @@ internal fun toIntervalDaysPrettyString(context: Context, value: Int): String {
     }
     return when (value) {
         0 -> context.getString(R.string.at_any_time)
-        else -> context.getString(R.string.which_days, value)
+        else -> context.resources.getQuantityString(R.plurals.which_days, value, value)
     } + "\n" + msg
 }
 
@@ -77,7 +77,7 @@ internal fun toPrettyCountdownRemindString(
     @IntRange(from = 5, to = 30) value: Int
 ): String {
     return buildString {
-        append(context.getString(R.string.will_remind_before_d_seconds, value))
+        append(context.resources.getQuantityString(R.plurals.will_remind_before_d_seconds, value, value))
         if (value == PlayerDefaults.DEF_COUNTDOWN_SEC) append(" (${context.getString(R.string.default_)})")
     }
 }

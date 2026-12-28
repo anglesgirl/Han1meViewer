@@ -1,174 +1,2557 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <title>HanimeAnnouncementManager</title>
+  <!-- ============================================================
+       Firebase 配置（本文件唯一需要修改的地方）
+       在 Firebase 控制台 → 项目设置 → 您的应用 中复制 Web 配置填到下面。
+       这里只放 Web 配置（可公开），不要把管理员密码写进本文件。
+       ============================================================ -->
+  <script>
+    const firebaseConfig = {
+      apiKey: "",
+      authDomain: "",
+      databaseURL: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: "",
+      measurementId: ""
+    };
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>公告管理 · HANi</title>
+  <script>
+    // 尽早应用主题，避免首屏闪烁。手动切换后会记住选择；否则跟随系统。
+    (function () {
+      try {
+        var saved = localStorage.getItem('hanime-admin-theme');
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = (saved === 'light' || saved === 'dark') ? saved : (dark ? 'dark' : 'light');
+      } catch (e) { /* localStorage 不可用时忽略 */ }
+    })();
+  </script>
   <style>
-    body { font-family: Arial, sans-serif; padding: 20px; background: #f5f5f5; }
-    h1 { text-align: center; }
-    .container { max-width: 800px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-    th, td { padding: 8px; border-bottom: 1px solid #ddd; text-align: left; }
-    button { padding: 6px 12px; margin: 2px; border: none; border-radius: 4px; cursor: pointer; }
-    button.edit { background: #1976d2; color: #fff; }
-    button.delete { background: #d32f2f; color: #fff; }
-    button.toggle { background: #388e3c; color: #fff; }
-    #addForm { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-    #addForm input, #addForm textarea { padding: 6px; width: 100%; }
-  </style>
+    /* ============================================================
+       设计变量：与应用内 Material 3 主题同源的暖玫瑰色系
+       ============================================================ */
+    :root {
+      color-scheme: light;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  <!-- 引入非模块化 Firebase SDK -->
+      --bg: #f9f1ef;
+      --surface: #fffbfa;
+      --surface-2: #fff5f3;
+      --surface-3: #f6e7e4;
+      --text: #231918;
+      --text-2: #5c4a47;
+      --text-3: #8a7470;
+      --border: #ecdcd9;
+      --border-strong: #d9c3bf;
+      --header-bg: rgba(255, 251, 250, 0.86);
+
+      --primary: #8f4a43;
+      --primary-hover: #7a3b35;
+      --primary-soft: #ffdad5;
+      --primary-text: #73342d;
+      --on-primary: #ffffff;
+
+      --success: #2f6b4f;
+      --success-bg: #e2f3e9;
+      --success-border: #b7dfc6;
+      --warning: #8a5a00;
+      --warning-bg: #fff0d2;
+      --warning-border: #f0d59a;
+      --danger: #b3261e;
+      --danger-soft: #ffefed;
+      --danger-bg: #ffdad6;
+      --danger-solid: #b3261e;
+      --danger-solid-hover: #961b15;
+      --on-danger: #ffffff;
+
+      --shadow-xs: 0 1px 2px rgba(70, 35, 30, 0.05);
+      --shadow-sm: 0 1px 2px rgba(70, 35, 30, 0.05), 0 4px 12px rgba(70, 35, 30, 0.05);
+      --shadow-lg: 0 12px 24px rgba(70, 35, 30, 0.10), 0 32px 64px -16px rgba(70, 35, 30, 0.22);
+      --ring: 0 0 0 3px rgba(143, 74, 67, 0.22);
+
+      --backdrop: rgba(38, 18, 15, 0.48);
+      --header-blur: blur(16px) saturate(1.3);
+      --skeleton: #f0dfdc;
+      --skeleton-hi: #fcf3f1;
+      --glow-1: rgba(143, 74, 67, 0.16);
+      --glow-2: rgba(176, 124, 70, 0.15);
+      --switch-knob: #ffffff;
+      --preview-bg: #f6e7e4;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #150f0e;
+      --surface: #1f1716;
+      --surface-2: #281e1d;
+      --surface-3: #332524;
+      --text: #f4e6e3;
+      --text-2: #d2bdb9;
+      --text-3: #a48e8a;
+      --border: #3a2b29;
+      --border-strong: #4f3c39;
+      --header-bg: rgba(24, 17, 16, 0.86);
+
+      --primary: #ffb4ab;
+      --primary-hover: #ffc9c2;
+      --primary-soft: #5b2b27;
+      --primary-text: #ffdad5;
+      --on-primary: #561e19;
+
+      --success: #8fd5ad;
+      --success-bg: #1b3427;
+      --success-border: #2d503c;
+      --warning: #f2c46a;
+      --warning-bg: #3a2c12;
+      --warning-border: #5c471c;
+      --danger: #ffb4ab;
+      --danger-soft: #2d1816;
+      --danger-bg: #5c1f1a;
+      --danger-solid: #ffb4ab;
+      --danger-solid-hover: #ffc8c1;
+      --on-danger: #4a0f0b;
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.25);
+      --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.45), 0 32px 72px -16px rgba(0, 0, 0, 0.6);
+      --ring: 0 0 0 3px rgba(255, 180, 171, 0.3);
+
+      --backdrop: rgba(0, 0, 0, 0.66);
+      --skeleton: #2d2020;
+      --skeleton-hi: #3c2c2b;
+      --glow-1: rgba(255, 180, 171, 0.10);
+      --glow-2: rgba(224, 166, 96, 0.08);
+      --switch-knob: #f7e9e6;
+      --preview-bg: #2a1f1e;
+    }
+
+    /* ============================================================
+       基础样式
+       ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    [hidden] { display: none !important; }
+    h1, h2, h3, p { margin: 0; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    a { color: var(--primary); }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 1px 5px;
+      border-radius: 6px;
+      background: var(--surface-3);
+      overflow-wrap: anywhere;
+    }
+    svg.ico {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      flex: none;
+      vertical-align: middle;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+    .spinner {
+      width: 22px; height: 22px; flex: none;
+      border: 2.5px solid var(--surface-3);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    /* 切换主题的那一帧禁用过渡，避免文字与背景新旧配色错位闪烁 */
+    html.theme-instant *, html.theme-instant *::before, html.theme-instant *::after { transition: none !important; }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* ============================================================
+       按钮
+       ============================================================ */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      font-size: 14px; font-weight: 600; line-height: 1.4;
+      white-space: nowrap;
+      user-select: none;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.06s ease;
+    }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; }
+    .btn-primary { background: var(--primary); color: var(--on-primary); box-shadow: 0 4px 14px rgba(143, 74, 67, 0.25); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-3); }
+    .btn-ghost { background: transparent; color: var(--text-2); }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+    .btn-danger { background: var(--danger-solid); color: var(--on-danger); }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-solid-hover); }
+    .btn-danger-ghost { background: transparent; color: var(--danger); }
+    .btn-danger-ghost:hover:not(:disabled) { background: var(--danger-soft); }
+    .btn-sm { padding: 7px 10px; border-radius: 10px; font-size: 13px; gap: 5px; }
+    .btn-block { width: 100%; padding: 12px 16px; font-size: 15px; }
+    .btn.is-busy { pointer-events: none; }
+    .btn.is-busy .ico { animation: spin 1s linear infinite; }
+    .btn[aria-busy="true"] { cursor: progress; }
+
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 38px; height: 38px; flex: none;
+      border: 1px solid transparent; border-radius: 50%;
+      background: transparent; color: var(--text-2);
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+    .icon-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+    .icon-btn:disabled { opacity: 0.5; }
+    .icon-btn svg.ico { width: 19px; height: 19px; }
+
+    .text-link {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 13px; font-weight: 600; text-decoration: none;
+      color: var(--primary);
+    }
+    .text-link:hover { text-decoration: underline; }
+    .text-link svg.ico { width: 14px; height: 14px; }
+
+    /* ============================================================
+       启动 / 配置 / 登录
+       ============================================================ */
+    .screen { min-height: 100vh; min-height: 100dvh; }
+    .boot-screen, .center-screen, .auth-screen {
+      display: flex; align-items: center; justify-content: center; padding: 28px 16px;
+    }
+    .boot-screen { flex-direction: column; gap: 14px; color: var(--text-2); font-size: 14px; }
+
+    .auth-screen {
+      background:
+        radial-gradient(52rem 30rem at 12% -10%, var(--glow-1), transparent 62%),
+        radial-gradient(44rem 28rem at 108% 112%, var(--glow-2), transparent 62%),
+        var(--bg);
+    }
+    .auth-card {
+      width: min(430px, 100%);
+      padding: 34px 32px 28px;
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+    }
+    .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+    .auth-card h1 { font-size: 25px; line-height: 1.25; letter-spacing: -0.01em; }
+    .auth-desc { margin-top: 8px; color: var(--text-2); font-size: 14px; }
+    .auth-form { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+    .auth-foot { margin-top: 20px; color: var(--text-3); font-size: 12.5px; line-height: 1.65; text-align: center; }
+
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px; flex: none;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #b5645b, #7a3b35);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(143, 74, 67, 0.3);
+    }
+    .brand-mark svg.ico { width: 22px; height: 22px; }
+    .auth-brand .brand-mark { width: 50px; height: 50px; border-radius: 16px; }
+    .auth-brand .brand-mark svg.ico { width: 27px; height: 27px; }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+    .brand-name { font-size: 15px; font-weight: 700; }
+    .brand-sub { font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+    .auth-brand .brand-sub { font-size: 11.5px; }
+
+    .notice-card {
+      width: min(640px, 100%);
+      padding: 34px 32px;
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+      text-align: left;
+    }
+    .notice-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 50px; height: 50px; margin-bottom: 18px;
+      border-radius: 16px; background: var(--primary-soft); color: var(--primary-text);
+    }
+    .notice-icon svg.ico { width: 25px; height: 25px; }
+    .notice-icon-danger { background: var(--danger-bg); color: var(--danger); }
+    .notice-card h1 { font-size: 24px; }
+    .notice-desc { margin-top: 10px; color: var(--text-2); font-size: 14px; line-height: 1.75; }
+    .missing-box {
+      margin-top: 18px; padding: 12px 16px;
+      border-radius: 14px; border: 1px solid var(--warning-border); background: var(--warning-bg);
+      color: var(--warning); font-size: 13px;
+    }
+    .missing-box ul { margin: 6px 0 0; padding-left: 20px; }
+    .code-block {
+      margin: 16px 0 0; padding: 14px 16px;
+      border-radius: 14px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text-2);
+      font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7;
+      overflow-x: auto; white-space: pre;
+    }
+    .help-details { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+    .help-details summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text); }
+    .help-details summary:hover { color: var(--primary); }
+    .help-details ol { margin: 10px 0 0; padding-left: 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.85; }
+    .help-details li + li { margin-top: 4px; }
+    .notice-foot { margin-top: 18px; color: var(--text-3); font-size: 12.5px; }
+    .notice-actions { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* ============================================================
+       顶栏
+       ============================================================ */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--header-bg);
+      -webkit-backdrop-filter: var(--header-blur);
+      backdrop-filter: var(--header-blur);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      max-width: 1228px; margin: 0 auto; padding: 10px 24px; min-height: 62px;
+    }
+    .topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; min-width: 0; }
+    .conn-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 10px; margin-right: 2px;
+      border: 1px solid var(--border); border-radius: 999px;
+      background: var(--surface-2);
+      font-size: 12px; color: var(--text-2); white-space: nowrap;
+    }
+    .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px rgba(47, 107, 79, 0.16); }
+    .conn-pill.is-offline { color: var(--warning); border-color: var(--warning-border); background: var(--warning-bg); }
+    .conn-pill.is-offline .conn-dot { background: var(--warning); box-shadow: 0 0 0 3px rgba(138, 90, 0, 0.16); }
+    .user-box {
+      display: flex; align-items: center; gap: 8px; min-width: 0;
+      padding: 3px 10px 3px 3px;
+      border: 1px solid var(--border); border-radius: 999px;
+      background: var(--surface-2);
+    }
+    .avatar {
+      display: grid; place-items: center;
+      width: 28px; height: 28px; flex: none;
+      border-radius: 50%; background: var(--primary-soft); color: var(--primary-text);
+      font-size: 13px; font-weight: 700;
+    }
+    .user-email { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-2); }
+
+    /* ============================================================
+       页面骨架
+       ============================================================ */
+    .page { max-width: 1228px; margin: 0 auto; padding: 30px 24px 80px; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 22px; }
+    .page-heading h1 { font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; }
+    .page-desc { margin-top: 8px; max-width: 580px; color: var(--text-2); font-size: 14px; line-height: 1.7; }
+    .heading-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .banner {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 11px 12px 11px 14px; margin-bottom: 18px;
+      border: 1px solid var(--warning-border); border-radius: 14px;
+      background: var(--warning-bg); color: var(--warning);
+      font-size: 13px; line-height: 1.65;
+    }
+    .banner > svg.ico { margin-top: 2px; width: 17px; height: 17px; }
+    .banner p { flex: 1; min-width: 0; }
+    .banner code { background: rgba(138, 90, 0, 0.12); color: inherit; }
+    .banner .icon-btn { width: 28px; height: 28px; color: inherit; }
+    .banner .icon-btn svg.ico { width: 15px; height: 15px; }
+
+    /* 概览数字 */
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .stat {
+      display: flex; align-items: center; gap: 13px;
+      padding: 15px 17px;
+      border: 1px solid var(--border); border-radius: 18px;
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+    }
+    .stat-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 42px; height: 42px; flex: none;
+      border-radius: 13px;
+    }
+    .stat-icon svg.ico { width: 20px; height: 20px; }
+    .stat-icon.total { background: var(--primary-soft); color: var(--primary-text); }
+    .stat-icon.active { background: var(--success-bg); color: var(--success); }
+    .stat-icon.inactive { background: var(--surface-3); color: var(--text-2); }
+    .stat-icon.image { background: var(--warning-bg); color: var(--warning); }
+    .stat-label { font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
+    .stat-value { margin-top: 1px; font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+
+    /* 列表面板 */
+    .panel {
+      padding: 18px;
+      border: 1px solid var(--border); border-radius: 22px;
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+    }
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .search-box { position: relative; flex: 1 1 240px; min-width: 0; max-width: 380px; }
+    .search-box > svg.ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--text-3); pointer-events: none; }
+    .search-input {
+      width: 100%; height: 40px;
+      padding: 8px 36px 8px 36px;
+      border: 1px solid var(--border-strong); border-radius: 12px;
+      background: var(--surface-2); color: var(--text); font-size: 14px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+    .search-input::placeholder { color: var(--text-3); opacity: 1; }
+    .search-input:focus { outline: none; border-color: var(--primary); background: var(--surface); box-shadow: var(--ring); }
+    .search-input::-webkit-search-cancel-button { display: none; }
+    .search-clear {
+      position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border: 0; border-radius: 50%;
+      background: transparent; color: var(--text-3);
+    }
+    .search-clear:hover { background: var(--surface-3); color: var(--text); }
+    .search-clear svg.ico { width: 15px; height: 15px; }
+
+    .segmented {
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--border); border-radius: 12px;
+      background: var(--surface-2);
+    }
+    .seg-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px;
+      border: 0; border-radius: 9px;
+      background: transparent; color: var(--text-2);
+      font-size: 13px; font-weight: 500; white-space: nowrap;
+      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.is-active { background: var(--surface); color: var(--primary-text); font-weight: 600; box-shadow: var(--shadow-xs); }
+    .seg-btn:focus-visible { outline-offset: 0; }
+    .seg-count {
+      min-width: 18px; padding: 0 5px; border-radius: 999px;
+      background: var(--surface-3); color: var(--text-3);
+      font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+    }
+    .seg-btn.is-active .seg-count { background: var(--primary-soft); color: var(--primary-text); }
+
+    .sort-select { position: relative; margin-left: auto; flex: none; }
+    .sort-select select {
+      appearance: none; -webkit-appearance: none;
+      height: 40px; padding: 8px 34px 8px 12px;
+      border: 1px solid var(--border-strong); border-radius: 12px;
+      background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .sort-select select:focus { outline: none; border-color: var(--primary); box-shadow: var(--ring); }
+    .sort-select > svg.ico { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-3); pointer-events: none; }
+
+    .list-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 4px 10px; }
+    .list-meta span { color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+    .announcement-list { display: flex; flex-direction: column; gap: 12px; }
+
+    /* 公告卡片 */
+    .card {
+      display: flex; gap: 18px;
+      padding: 16px 18px;
+      border: 1px solid transparent; border-radius: 18px;
+      background: var(--surface-2);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+    .card:hover { border-color: var(--border-strong); }
+    .card:focus-within { border-color: var(--border-strong); }
+    .card-main { flex: 1; min-width: 0; }
+    .card-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .card-title { margin-top: 9px; font-size: 17px; font-weight: 700; line-height: 1.45; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+    .card.is-inactive .card-title { color: var(--text-2); }
+    .card-content {
+      margin-top: 6px; color: var(--text-2); font-size: 14px; line-height: 1.65;
+      white-space: pre-line; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .card.is-inactive .card-content { color: var(--text-3); }
+    .is-placeholder { font-style: italic; color: var(--text-3); }
+    .card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .card-time { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .card-time svg.ico { width: 13px; height: 13px; }
+    .card-actions { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+    .card-media { flex: none; align-self: center; width: 168px; height: 112px; border-radius: 12px; overflow: hidden; background: var(--surface-3); }
+    .card-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .announcement-list .card:only-child { margin-bottom: 0; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; line-height: 1.45; white-space: nowrap;
+    }
+    .pill svg.ico { width: 12px; height: 12px; }
+    .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill-active { background: var(--success-bg); color: var(--success); }
+    .pill-inactive { background: var(--surface-3); color: var(--text-2); }
+    .pill-neutral { background: transparent; border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 500; }
+    .pill-media { background: var(--primary-soft); color: var(--primary-text); }
+
+    /* 状态占位（空 / 错误 / 无结果 / 骨架） */
+    .state { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 50px 20px 54px; }
+    .state-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 64px; height: 64px; margin-bottom: 16px;
+      border-radius: 20px; background: var(--surface-3); color: var(--text-2);
+    }
+    .state-icon svg.ico { width: 29px; height: 29px; }
+    .state-icon.is-error { background: var(--danger-bg); color: var(--danger); }
+    .state-title { font-size: 17px; font-weight: 700; }
+    .state-desc { margin-top: 7px; max-width: 430px; color: var(--text-2); font-size: 13.5px; line-height: 1.75; overflow-wrap: anywhere; }
+    .state .btn { margin-top: 16px; }
+
+    .skeleton-card { pointer-events: none; }
+    .sk-line, .sk-thumb { position: relative; overflow: hidden; border-radius: 8px; background: var(--skeleton); }
+    .sk-line::after, .sk-thumb::after {
+      content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+      background: linear-gradient(90deg, transparent, var(--skeleton-hi), transparent);
+      animation: shimmer 1.5s ease-in-out infinite;
+    }
+    .sk-pill { width: 118px; height: 20px; border-radius: 999px; }
+    .sk-title { width: 46%; height: 20px; margin-top: 13px; }
+    .sk-text { width: 92%; height: 13px; margin-top: 11px; }
+    .sk-text.short { width: 64%; }
+    .sk-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }
+    .sk-meta { width: 108px; height: 12px; }
+    .sk-buttons { width: 196px; height: 28px; border-radius: 10px; }
+    .sk-thumb { flex: none; align-self: center; width: 168px; height: 112px; border-radius: 12px; }
+
+    /* ============================================================
+       对话框（原生 dialog，自动获得焦点陷阱与顶层显示）
+       ============================================================ */
+    dialog.modal {
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 0;
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+      max-width: none; max-height: none;
+      overflow: hidden;
+    }
+    dialog.modal::backdrop { background: var(--backdrop); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+    dialog.modal[open] { animation: modal-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    dialog.modal[open]::backdrop { animation: backdrop-in 0.18s ease-out; }
+
+    .editor-dialog { width: min(680px, calc(100vw - 28px)); }
+    .editor-form { display: flex; flex-direction: column; max-height: min(92vh, 900px); max-height: min(92dvh, 900px); }
+    .modal-header {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+      padding: 22px 24px 6px;
+    }
+    .modal-title { font-size: 21px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; }
+    .modal-subtitle { margin-top: 4px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+    .modal-body { display: flex; flex-direction: column; gap: 16px; padding: 16px 24px 20px; overflow-y: auto; overscroll-behavior: contain; }
+    .modal-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 14px 24px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .modal-footnote { color: var(--text-3); font-size: 12px; }
+    .modal-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .field-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .field-label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+    .req { color: var(--danger); font-weight: 700; }
+    .optional { margin-left: 4px; color: var(--text-3); font-size: 11.5px; font-weight: 500; }
+    .counter { color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .field-hint { color: var(--text-3); font-size: 12px; line-height: 1.6; }
+    .field-error { color: var(--danger); font-size: 12.5px; line-height: 1.55; font-weight: 500; }
+
+    .input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border-strong); border-radius: 12px;
+      background: var(--surface); color: var(--text);
+      font-size: 14px; line-height: 1.5;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+    .input::placeholder { color: var(--text-3); opacity: 1; }
+    .input:hover:not(:disabled) { border-color: var(--text-3); }
+    .input:focus { outline: none; border-color: var(--primary); box-shadow: var(--ring); }
+    .input[aria-invalid="true"] { border-color: var(--danger); }
+    .input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.18); }
+    .input:disabled { opacity: 0.65; background: var(--surface-2); cursor: progress; }
+    textarea.input { resize: vertical; min-height: 128px; }
+    input[type="number"].input { font-variant-numeric: tabular-nums; }
+
+    .form-error {
+      padding: 10px 13px;
+      border: 1px solid var(--danger); border-radius: 12px;
+      background: var(--danger-soft); color: var(--danger);
+      font-size: 13px; line-height: 1.65; font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    .image-preview {
+      display: flex; flex-direction: column; gap: 8px;
+      margin-top: 2px; padding: 10px;
+      border: 1px solid var(--border); border-radius: 14px;
+      background: var(--surface-2);
+    }
+    .image-preview-frame {
+      display: flex; align-items: center; justify-content: center;
+      height: 158px; overflow: hidden;
+      border-radius: 10px; background: var(--surface-3);
+    }
+    .image-preview-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .image-preview-status { padding: 0 12px; text-align: center; color: var(--text-2); font-size: 12.5px; line-height: 1.6; }
+    .image-preview.is-error .image-preview-frame { background: var(--danger-soft); }
+    .image-preview.is-error .image-preview-status { color: var(--danger); }
+
+    .switch-row { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; user-select: none; }
+    .switch-input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+    .switch {
+      position: relative; flex: none;
+      width: 42px; height: 24px; border-radius: 999px;
+      background: var(--border-strong);
+      transition: background-color 0.18s ease;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 3px; left: 3px;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--switch-knob);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      transition: transform 0.18s ease;
+    }
+    .switch-input:checked + .switch { background: var(--primary); }
+    .switch-input:checked + .switch::after { transform: translateX(18px); }
+    .switch-input:focus-visible + .switch { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .switch-input:disabled + .switch { opacity: 0.6; }
+    .switch-input:disabled ~ .switch-text { opacity: 0.65; }
+    .switch-text { font-size: 13.5px; color: var(--text); line-height: 1.5; }
+
+    /* 确认对话框 */
+    .confirm-dialog { width: min(440px, calc(100vw - 28px)); }
+    .confirm-body { display: flex; flex-direction: column; padding: 26px 24px 20px; }
+    .confirm-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 46px; height: 46px; margin-bottom: 14px;
+      border-radius: 14px; background: var(--danger-bg); color: var(--danger);
+    }
+    .confirm-icon svg.ico { width: 23px; height: 23px; }
+    .confirm-title { font-size: 19px; font-weight: 700; line-height: 1.4; }
+    .confirm-message { margin-top: 8px; color: var(--text-2); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+    .confirm-body .form-error { margin-top: 12px; }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+
+    /* 预览对话框 */
+    .preview-dialog { width: min(560px, calc(100vw - 28px)); }
+    .preview-shell { display: flex; flex-direction: column; max-height: min(92vh, 900px); max-height: min(92dvh, 900px); }
+    .preview-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 12px 22px; }
+    .preview-heading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .preview-heading strong { font-size: 15px; font-weight: 700; }
+    .preview-note { color: var(--text-3); font-size: 12px; }
+    .preview-header-right { display: flex; align-items: center; gap: 6px; }
+    .preview-stage { padding: 6px 22px 24px; overflow-y: auto; background: var(--preview-bg); }
+    .preview-stage::before { content: ''; display: block; height: 0; }
+    .preview-card {
+      max-width: 430px; margin: 16px auto 0; padding: 26px 24px 18px;
+      border-radius: 28px; border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+      text-align: center;
+    }
+    .preview-campaign {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 46px; height: 46px; margin-bottom: 10px;
+      border-radius: 50%; background: var(--primary-soft); color: var(--primary-text);
+    }
+    .preview-campaign svg.ico { width: 24px; height: 24px; }
+    .preview-title { font-size: 21px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+    .preview-time { margin-top: 6px; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    .preview-content { margin-top: 14px; color: var(--text-2); font-size: 14px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+    .preview-content a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+    .preview-image-wrap { margin-top: 16px; border-radius: 14px; overflow: hidden; background: var(--surface-3); }
+    .preview-image-wrap img { display: block; width: 100%; height: 190px; object-fit: cover; }
+    .preview-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 16px; flex-wrap: wrap; }
+    .preview-action {
+      padding: 8px 14px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--primary); font-size: 14px; font-weight: 600;
+    }
+    .preview-action:hover { background: var(--primary-soft); }
+    .preview-action-primary { color: var(--primary); }
+
+    /* 轻提示 */
+    .toast-region {
+      position: fixed; right: 20px; bottom: 20px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 10px;
+      width: min(360px, calc(100vw - 32px));
+      pointer-events: none;
+    }
+    .toast {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 12px 10px 12px 14px;
+      border: 1px solid var(--border); border-radius: 14px;
+      background: var(--surface); color: var(--text);
+      box-shadow: var(--shadow-lg);
+      font-size: 13.5px; line-height: 1.6;
+      pointer-events: auto;
+      animation: toast-in 0.22s ease-out;
+    }
+    .toast > svg.ico { width: 17px; height: 17px; margin-top: 2px; }
+    .toast-success { border-color: var(--success-border); }
+    .toast-success > svg.ico { color: var(--success); }
+    .toast-error { border-color: var(--danger); }
+    .toast-error > svg.ico { color: var(--danger); }
+    .toast-info > svg.ico { color: var(--primary); }
+    .toast-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .toast-close {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; margin-top: -1px;
+      border: 0; border-radius: 50%; background: transparent; color: var(--text-3); flex: none;
+    }
+    .toast-close:hover { background: var(--surface-3); color: var(--text); }
+    .toast-close svg.ico { width: 13px; height: 13px; }
+    .toast.is-leaving { animation: toast-out 0.18s ease-in forwards; }
+
+    /* ============================================================
+       动画
+       ============================================================ */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes shimmer { 100% { transform: translateX(100%); } }
+    @keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+    @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+
+    /* ============================================================
+       响应式
+       ============================================================ */
+    @media (max-width: 900px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sort-select { margin-left: 0; }
+    }
+    @media (max-width: 680px) {
+      .topbar-inner { padding: 9px 14px; gap: 8px; }
+      .brand-mark { width: 36px; height: 36px; border-radius: 12px; }
+      .brand-sub { display: none; }
+      #connText { display: none; }
+      .conn-pill { padding: 7px; }
+      .user-email { display: none; }
+      .user-box { padding: 3px; border: 0; background: transparent; }
+      .page { padding: 22px 14px 64px; }
+      .page-heading { align-items: flex-start; margin-bottom: 18px; }
+      .page-heading h1 { font-size: 25px; }
+      .page-desc { font-size: 13.5px; }
+      .heading-actions { width: 100%; }
+      .heading-actions .btn { flex: 1 1 auto; }
+      .stats { gap: 10px; margin-bottom: 14px; }
+      .stat { padding: 12px 13px; gap: 10px; border-radius: 16px; }
+      .stat-icon { width: 36px; height: 36px; border-radius: 11px; }
+      .stat-icon svg.ico { width: 18px; height: 18px; }
+      .stat-value { font-size: 22px; }
+      .stat-label { font-size: 12px; }
+      .panel { padding: 12px; border-radius: 18px; }
+      .toolbar { gap: 8px; }
+      .search-box { flex-basis: 100%; max-width: none; }
+      .segmented { flex: 1 1 auto; }
+      .seg-btn { flex: 1; justify-content: center; padding: 7px 8px; }
+      .sort-select { flex: 1 1 auto; }
+      .sort-select select { width: 100%; }
+      .list-meta { padding: 12px 2px 8px; }
+      .card { flex-direction: column; gap: 12px; padding: 14px; }
+      .card-media { order: -1; align-self: stretch; width: 100%; height: 156px; }
+      .card-footer { align-items: flex-start; flex-direction: column; gap: 6px; }
+      .card-actions { width: 100%; justify-content: flex-end; margin-right: -4px; }
+      .sk-thumb { order: -1; align-self: stretch; width: 100%; height: 156px; }
+      .modal-header { padding: 18px 16px 4px; }
+      .modal-body { padding: 14px 16px 18px; gap: 14px; }
+      .modal-footer { padding: 12px 16px 14px; }
+      .modal-footnote { display: none; }
+      .field-grid { grid-template-columns: 1fr; gap: 14px; }
+      .modal-actions { width: 100%; }
+      .modal-actions .btn { flex: 1; }
+      .confirm-body { padding: 22px 18px 16px; }
+      .auth-card { padding: 28px 22px 22px; border-radius: 24px; }
+      .notice-card { padding: 26px 20px; border-radius: 22px; }
+      .preview-header { padding: 12px 10px 10px 16px; }
+      .preview-stage { padding: 4px 14px 16px; }
+      .preview-card { padding: 22px 18px 14px; border-radius: 24px; }
+      .toast-region { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
+    }
+    @media (max-width: 360px) {
+      .stats { grid-template-columns: 1fr; }
+      .stat { padding: 10px 12px; }
+    }
+    @media (hover: none) {
+      .card:hover { border-color: transparent; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ======================= 图标精灵（内联，无外部依赖） ======================= -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-megaphone" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 13v-2Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.73 5.08a10.74 10.74 0 0 1 11.21 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.45 2.49"/><path d="M14.08 14.16a3 3 0 0 1-4.24-4.24"/><path d="M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  </svg>
+
+  <!-- ======================= 启动中 ======================= -->
+  <section id="bootScreen" class="screen boot-screen" aria-label="正在加载">
+    <div class="spinner" aria-hidden="true"></div>
+    <p>正在加载公告管理面板…</p>
+  </section>
+
+  <!-- ======================= 未配置 Firebase ======================= -->
+  <section id="configScreen" class="screen center-screen" hidden>
+    <div class="notice-card">
+      <div class="notice-icon" aria-hidden="true"><svg class="ico"><use href="#i-settings"/></svg></div>
+      <h1>先完成 Firebase 配置</h1>
+      <p class="notice-desc">
+        这个页面还没有连接到 Firebase。请编辑 <code>HanimeAnnouncementManager.html</code>，把文件最顶部
+        <code>&lt;head&gt;</code> 内 <code>firebaseConfig</code> 的占位内容替换为 Firebase 控制台「项目设置 → 您的应用」里的 Web 配置。
+      </p>
+      <div class="missing-box">
+        <strong>尚未填写的字段</strong>
+        <ul id="configMissingList"></ul>
+      </div>
+      <pre class="code-block">const firebaseConfig = {
+  apiKey: "AIza…",
+  authDomain: "your-project.firebaseapp.com",
+  databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+  projectId: "your-project",
+  appId: "1:1234567890:web:abcdef"
+};</pre>
+      <details class="help-details">
+        <summary>还需要做哪些准备？</summary>
+        <ol>
+          <li>在 Firebase 控制台启用 <strong>Authentication → 邮箱/密码</strong>，并创建一个管理员账号。</li>
+          <li>为 Realtime Database 的 <code>announcements</code> 节点配置读写规则，确认管理员账号可以访问。</li>
+          <li>运行 <code>PermitAdmin.py</code> 给管理员 UID 写入 <code>isAdmin: true</code> 自定义声明（如规则用到该声明）。</li>
+          <li>保存本文件并刷新本页，在登录界面用管理员邮箱和密码登录。账号密码不会写进这个文件。</li>
+        </ol>
+      </details>
+      <p class="notice-foot">填好配置并保存后，刷新本页即可看到登录界面。</p>
+    </div>
+  </section>
+
+  <!-- ======================= SDK 加载失败 ======================= -->
+  <section id="fatalScreen" class="screen center-screen" hidden>
+    <div class="notice-card">
+      <div class="notice-icon notice-icon-danger" aria-hidden="true"><svg class="ico"><use href="#i-alert"/></svg></div>
+      <h1>页面资源加载失败</h1>
+      <p class="notice-desc" id="fatalMessage">Firebase SDK 没有加载成功。请检查网络连接（需要访问 gstatic.com），然后刷新页面重试。</p>
+      <div class="notice-actions">
+        <button type="button" class="btn btn-primary" id="reloadBtn">
+          <svg class="ico"><use href="#i-refresh"/></svg>刷新页面
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 登录 ======================= -->
+  <section id="loginScreen" class="screen auth-screen" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></span>
+        <span class="brand-text">
+          <span class="brand-name">HANi</span>
+          <span class="brand-sub">Announcement Manager</span>
+        </span>
+      </div>
+      <h1>登录公告管理</h1>
+      <p class="auth-desc">使用 Firebase Authentication 中的管理员账号登录，维护应用首页展示的公告。</p>
+      <form id="loginForm" class="auth-form" novalidate>
+        <div class="field">
+          <label class="field-label" for="loginEmail">管理员邮箱</label>
+          <input id="loginEmail" class="input" type="email" inputmode="email" autocomplete="username" placeholder="admin@example.com" spellcheck="false" autocapitalize="off" required>
+        </div>
+        <div class="field">
+          <label class="field-label" for="loginPassword">密码</label>
+          <div style="position: relative;">
+            <input id="loginPassword" class="input" type="password" autocomplete="current-password" placeholder="输入密码" style="padding-right: 46px;" required>
+            <button type="button" class="icon-btn" id="togglePasswordBtn" aria-label="显示密码" aria-pressed="false" title="显示密码" style="position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px;">
+              <svg class="ico" aria-hidden="true"><use id="eyeIcon" href="#i-eye"/></svg>
+            </button>
+          </div>
+        </div>
+        <p class="form-error" id="loginError" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">
+          <span id="loginBtnText">登录</span>
+        </button>
+      </form>
+      <p class="auth-foot">登录状态由 Firebase Auth 管理，关闭页面后仍会保留。<br>请勿把管理员密码写入本文件或提交到仓库。</p>
+    </div>
+  </section>
+
+  <!-- ======================= 管理主界面 ======================= -->
+  <div id="appScreen" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></span>
+          <span class="brand-text">
+            <span class="brand-name">公告管理</span>
+            <span class="brand-sub">HANi</span>
+          </span>
+        </div>
+        <div class="topbar-actions">
+          <span class="conn-pill" id="connPill" title="列表会实时同步 Firebase 的改动">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="connText">实时同步</span>
+          </span>
+          <button type="button" class="icon-btn" id="themeToggle" aria-label="切换到深色主题" title="切换到深色主题">
+            <svg class="ico" aria-hidden="true"><use id="themeIcon" href="#i-moon"/></svg>
+          </button>
+          <span class="user-box">
+            <span class="avatar" id="userAvatar" aria-hidden="true">A</span>
+            <span class="user-email" id="userEmail"></span>
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" id="signOutBtn" title="退出当前账号">
+            <svg class="ico" aria-hidden="true"><use href="#i-logout"/></svg>退出
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <div class="page-heading">
+        <div>
+          <h1>公告管理</h1>
+          <p class="page-desc">维护应用首页的公告内容。保存后实时同步到 Firebase，启用中的公告会展示在应用内。</p>
+        </div>
+        <div class="heading-actions">
+          <button type="button" class="btn btn-secondary" id="refreshBtn">
+            <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>刷新
+          </button>
+          <button type="button" class="btn btn-primary" id="createBtn">
+            <svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>新增公告
+          </button>
+        </div>
+      </div>
+
+      <div class="banner" id="adminBanner" role="status" hidden>
+        <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+        <p>当前账号没有检测到 <code>isAdmin</code> 管理员声明。如果无法读取或保存公告，请运行 <code>PermitAdmin.py</code> 授权后重新登录。</p>
+        <button type="button" class="icon-btn" id="adminBannerDismiss" aria-label="关闭提示" title="关闭提示">
+          <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
+      </div>
+
+      <section class="stats" aria-label="公告概览">
+        <div class="stat">
+          <span class="stat-icon total" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span>
+          <div><div class="stat-label">全部公告</div><div class="stat-value" id="statTotal">—</div></div>
+        </div>
+        <div class="stat">
+          <span class="stat-icon active" aria-hidden="true"><svg class="ico"><use href="#i-check-circle"/></svg></span>
+          <div><div class="stat-label">已启用</div><div class="stat-value" id="statActive">—</div></div>
+        </div>
+        <div class="stat">
+          <span class="stat-icon inactive" aria-hidden="true"><svg class="ico"><use href="#i-pause"/></svg></span>
+          <div><div class="stat-label">已停用</div><div class="stat-value" id="statInactive">—</div></div>
+        </div>
+        <div class="stat">
+          <span class="stat-icon image" aria-hidden="true"><svg class="ico"><use href="#i-image"/></svg></span>
+          <div><div class="stat-label">含图片</div><div class="stat-value" id="statWithImage">—</div></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="公告列表">
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="searchInput" class="search-input" type="search" placeholder="搜索标题或正文…（按 / 聚焦）" aria-label="搜索公告标题或正文" autocomplete="off" spellcheck="false">
+            <button type="button" class="search-clear" id="clearSearchBtn" aria-label="清除搜索" title="清除搜索" hidden>
+              <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+            </button>
+          </div>
+          <div class="segmented" id="statusFilter" role="group" aria-label="按状态筛选">
+            <button type="button" class="seg-btn is-active" data-filter="all" aria-pressed="true">全部<span class="seg-count" data-count="all">–</span></button>
+            <button type="button" class="seg-btn" data-filter="active" aria-pressed="false">已启用<span class="seg-count" data-count="active">–</span></button>
+            <button type="button" class="seg-btn" data-filter="inactive" aria-pressed="false">已停用<span class="seg-count" data-count="inactive">–</span></button>
+          </div>
+          <label class="sr-only" for="sortSelect">排序方式</label>
+          <div class="sort-select">
+            <select id="sortSelect">
+              <option value="priority">排序：优先级优先</option>
+              <option value="newest">排序：最近更新</option>
+              <option value="oldest">排序：最早更新</option>
+            </select>
+            <svg class="ico" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </div>
+        </div>
+        <div class="list-meta">
+          <span id="resultSummary" aria-live="polite">正在读取公告…</span>
+        </div>
+        <div id="listContainer" class="announcement-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ======================= 新增 / 编辑公告 ======================= -->
+  <dialog id="editorDialog" class="modal editor-dialog" aria-labelledby="editorHeading">
+    <form id="editorForm" class="editor-form" novalidate>
+      <header class="modal-header">
+        <div>
+          <h2 class="modal-title" id="editorHeading">新增公告</h2>
+          <p class="modal-subtitle" id="editorSubheading">发布后会立即出现在应用首页。</p>
+        </div>
+        <button type="button" class="icon-btn" id="editorCloseBtn" aria-label="关闭" title="关闭">
+          <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
+      </header>
+      <div class="modal-body" id="editorBody">
+        <p class="form-error" id="formError" role="alert" hidden></p>
+        <div class="field" data-field="title">
+          <label class="field-label" for="titleInput">标题 <span class="req" aria-hidden="true">*</span></label>
+          <input id="titleInput" class="input" name="title" type="text" maxlength="120" placeholder="一句话说明这条公告" autocomplete="off" aria-describedby="err-title">
+          <p class="field-error" id="err-title" role="alert" hidden></p>
+        </div>
+        <div class="field" data-field="content">
+          <div class="field-label-row">
+            <label class="field-label" for="contentInput">正文 <span class="req" aria-hidden="true">*</span></label>
+            <span class="counter" id="contentCount">0 / 5000</span>
+          </div>
+          <textarea id="contentInput" class="input" name="content" rows="6" maxlength="5000" placeholder="写下公告内容，例如：近期访问异常说明、维护时间或活动信息…" aria-describedby="hint-content err-content"></textarea>
+          <p class="field-hint" id="hint-content">正文中的 http(s) 链接会在应用内显示为可点击链接。</p>
+          <p class="field-error" id="err-content" role="alert" hidden></p>
+        </div>
+        <div class="field" data-field="imageUrl">
+          <label class="field-label" for="imageUrlInput">图片链接 <span class="optional">可选</span></label>
+          <input id="imageUrlInput" class="input" name="imageUrl" type="url" inputmode="url" placeholder="https://example.com/banner.png" autocomplete="off" spellcheck="false" aria-describedby="err-imageUrl">
+          <p class="field-error" id="err-imageUrl" role="alert" hidden></p>
+          <div class="image-preview" id="imagePreview" hidden>
+            <div class="image-preview-frame">
+              <img id="imagePreviewImg" alt="图片预览" hidden>
+              <p class="image-preview-status" id="imagePreviewStatus">图片加载中…</p>
+            </div>
+            <a id="imagePreviewLink" class="text-link" target="_blank" rel="noopener noreferrer" hidden>在新窗口打开图片<svg class="ico" aria-hidden="true"><use href="#i-external"/></svg></a>
+          </div>
+        </div>
+        <div class="field-grid">
+          <div class="field" data-field="priority">
+            <label class="field-label" for="priorityInput">优先级 <span class="req" aria-hidden="true">*</span></label>
+            <input id="priorityInput" class="input" name="priority" type="number" min="0" max="5" step="1" inputmode="numeric" value="2" aria-describedby="hint-priority err-priority">
+            <p class="field-hint" id="hint-priority">0–5 的整数，数值越小在应用内越靠前。</p>
+            <p class="field-error" id="err-priority" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <span class="field-label" id="activeLabel">发布状态</span>
+            <label class="switch-row">
+              <input id="activeInput" class="switch-input" name="isActive" type="checkbox" checked aria-labelledby="activeLabel">
+              <span class="switch" aria-hidden="true"></span>
+              <span class="switch-text" id="activeText">启用（应用内可见）</span>
+            </label>
+            <p class="field-hint">关闭后仅保存在管理端，不会展示给用户。</p>
+          </div>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field-label" for="positiveInput">确认按钮文案 <span class="optional">可选</span></label>
+            <input id="positiveInput" class="input" name="positiveText" type="text" maxlength="24" placeholder="例如：我知道了" autocomplete="off">
+            <p class="field-hint">留空时应用使用默认按钮文案。</p>
+          </div>
+          <div class="field">
+            <label class="field-label" for="negativeInput">取消按钮文案 <span class="optional">可选</span></label>
+            <input id="negativeInput" class="input" name="negativeText" type="text" maxlength="24" placeholder="例如：稍后再看" autocomplete="off">
+            <p class="field-hint">留空时应用不显示取消按钮。</p>
+          </div>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <p class="modal-footnote">保存时会自动更新公告时间；Ctrl / ⌘ + Enter 可快速提交。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="editorCancelBtn">取消</button>
+          <button type="submit" class="btn btn-primary" id="editorSubmitBtn">
+            <svg class="ico" aria-hidden="true"><use id="editorSubmitIcon" href="#i-check"/></svg>
+            <span data-role="submit-text">发布公告</span>
+          </button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ======================= 公告预览 ======================= -->
+  <dialog id="previewDialog" class="modal preview-dialog" aria-labelledby="previewTitle">
+    <div class="preview-shell">
+      <header class="preview-header">
+        <div class="preview-heading">
+          <strong>公告预览</strong>
+          <span class="preview-note">近似还原应用内弹窗效果</span>
+        </div>
+        <div class="preview-header-right">
+          <span class="pill" id="previewStatus"></span>
+          <button type="button" class="icon-btn" id="previewCloseBtn" aria-label="关闭预览" title="关闭预览">
+            <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="preview-stage">
+        <article class="preview-card">
+          <div class="preview-campaign" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></div>
+          <h2 class="preview-title" id="previewTitle"></h2>
+          <p class="preview-time" id="previewTime"></p>
+          <div class="preview-content" id="previewContent"></div>
+          <div class="preview-image-wrap" id="previewImageWrap" hidden>
+            <img id="previewImage" alt="公告图片" loading="lazy" referrerpolicy="no-referrer">
+          </div>
+          <div class="preview-actions">
+            <button type="button" class="preview-action" id="previewNegative" data-action="close-preview">取消</button>
+            <button type="button" class="preview-action preview-action-primary" id="previewPositive" data-action="close-preview">我明白了</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ======================= 确认对话框 ======================= -->
+  <dialog id="confirmDialog" class="modal confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <div class="confirm-body">
+      <div class="confirm-icon" aria-hidden="true"><svg class="ico"><use href="#i-alert"/></svg></div>
+      <h2 class="confirm-title" id="confirmTitle"></h2>
+      <p class="confirm-message" id="confirmMessage"></p>
+      <p class="form-error" id="confirmError" role="alert" hidden></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-secondary" id="confirmCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="confirmOkBtn">确认</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ======================= 轻提示容器 ======================= -->
+  <div class="toast-region" id="toastRegion" role="region" aria-label="操作提示" aria-live="polite"></div>
+
+  <!-- ======================= 模板 ======================= -->
+  <template id="cardTemplate">
+    <article class="card">
+      <div class="card-main">
+        <div class="card-badges">
+          <span class="pill" data-role="status"><span class="pill-dot" aria-hidden="true"></span><span data-role="status-text"></span></span>
+          <span class="pill pill-neutral" data-role="priority"></span>
+          <span class="pill pill-media" data-role="media-pill" hidden><svg class="ico" aria-hidden="true"><use href="#i-image"/></svg>含图片</span>
+        </div>
+        <h3 class="card-title" data-role="title"></h3>
+        <p class="card-content" data-role="content"></p>
+        <div class="card-footer">
+          <span class="card-time" data-role="time">
+            <svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg>
+            <span data-role="time-text"></span>
+          </span>
+          <div class="card-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="preview"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg>预览</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="edit"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>编辑</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="toggle"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg><span data-role="toggle-text">停用</span></button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>删除</button>
+          </div>
+        </div>
+      </div>
+      <div class="card-media" data-role="media-wrap" hidden>
+        <img data-role="image" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+      </div>
+    </article>
+  </template>
+
+  <template id="skeletonTemplate">
+    <div class="card skeleton-card" aria-hidden="true">
+      <div class="card-main">
+        <div class="sk-line sk-pill"></div>
+        <div class="sk-line sk-title"></div>
+        <div class="sk-line sk-text"></div>
+        <div class="sk-line sk-text short"></div>
+        <div class="sk-row">
+          <div class="sk-line sk-meta"></div>
+          <div class="sk-line sk-buttons"></div>
+        </div>
+      </div>
+      <div class="sk-thumb"></div>
+    </div>
+  </template>
+
+  <template id="emptyTemplate">
+    <div class="state">
+      <div class="state-icon" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></div>
+      <h3 class="state-title">还没有公告</h3>
+      <p class="state-desc">创建第一条公告，发布后会实时同步到 Firebase，并在应用首页展示。</p>
+      <button type="button" class="btn btn-primary" data-action="create">
+        <svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>新增公告
+      </button>
+    </div>
+  </template>
+
+  <template id="noResultsTemplate">
+    <div class="state">
+      <div class="state-icon" aria-hidden="true"><svg class="ico"><use href="#i-search"/></svg></div>
+      <h3 class="state-title">没有找到匹配的公告</h3>
+      <p class="state-desc">试试调整搜索关键词，或切换状态筛选、排序方式。</p>
+      <button type="button" class="btn btn-secondary" data-action="clear-filters">
+        <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>清除搜索与筛选
+      </button>
+    </div>
+  </template>
+
+  <template id="errorTemplate">
+    <div class="state">
+      <div class="state-icon is-error" aria-hidden="true"><svg class="ico"><use href="#i-alert"/></svg></div>
+      <h3 class="state-title">公告加载失败</h3>
+      <p class="state-desc" data-role="error-message"></p>
+      <button type="button" class="btn btn-primary" data-action="retry">
+        <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>重试
+      </button>
+    </div>
+  </template>
+
+  <template id="toastTemplate">
+    <div class="toast" role="status">
+      <svg class="ico" aria-hidden="true"><use href="#i-info" data-role="toast-icon"/></svg>
+      <span class="toast-msg" data-role="toast-message"></span>
+      <button type="button" class="toast-close" data-action="dismiss-toast" aria-label="关闭提示">
+        <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+  </template>
+
+  <!-- Firebase 兼容版 SDK（非模块化，直接双击本文件也可用） -->
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
-</head>
-<body>
-  <h1>Hanime Announcement Manager</h1>
-  <div class="container">
-    <h2>新增公告</h2>
-    <form id="addForm">
-      <input type="text" id="title" placeholder="标题" required>
-      <textarea id="content" placeholder="内容" required></textarea>
-      <input type="text" id="imageUrl" placeholder="图片URL (可选)">
-      <input type="text" id="positiveText" placeholder="确定按钮文本">
-      <input type="text" id="negativeText" placeholder="取消按钮文本">
-      <input type="number" id="priority" placeholder="优先级 (0-5)" value="2">
-      <button type="submit">添加公告</button>
-    </form>
-
-    <h2>公告列表</h2>
-    <table>
-      <thead>
-      <tr>
-        <th>标题</th>
-        <th>内容</th>
-        <th>优先级</th>
-        <th>时间</th>
-        <th>状态</th>
-        <th>图片URL</th>
-        <th>操作</th>
-      </tr>
-      </thead>
-      <tbody id="announcementList"></tbody>
-    </table>
-  </div>
-
   <script>
-    // Firebase 配置，由Firebase Web API生成
-  const firebaseConfig = {
-    apiKey: "",
-    authDomain: "",
-    databaseURL: "",
-    projectId: "",
-    storageBucket: "",
-    messagingSenderId: "",
-    appId: "",
-    measurementId: ""
-  };
+    (function () {
+      'use strict';
 
+      // firebaseConfig 定义在文件最顶部的 <head> 中。
+      const THEME_KEY = 'hanime-admin-theme';
+      const REQUIRED_CONFIG_KEYS = ['apiKey', 'authDomain', 'databaseURL', 'projectId'];
+      const FIELD_ORDER = ['title', 'content', 'imageUrl', 'priority'];
+      const NUMBER_RE = /^-?\d+$/;
 
-    firebase.initializeApp(firebaseConfig);
-    const db = firebase.database();
-	const auth = firebase.auth();
+      const $ = (id) => document.getElementById(id);
 
-    const listEl = document.getElementById('announcementList');
-    const addForm = document.getElementById('addForm');
-	//配置管理员密码，在firebase控制台添加，需配置firebase realtime database访问规则，
-	//并执行PermitAdmin.py授予写入权限
-	  const ADMIN_EMAIL = "";
-	  const ADMIN_PASSWORD = "";
-	   auth.signInWithEmailAndPassword(ADMIN_EMAIL, ADMIN_PASSWORD)
-    .then(() => {
-      console.log("管理员登录成功");
-      // 登录成功后加载公告
-      loadAnnouncements();
-    })
-    .catch((error) => {
-      console.error("管理员登录失败：", error.message);
-      alert("管理员登录失败，请检查账号密码");
-    });
-  // 加载公告
-  function loadAnnouncements() {
-    db.ref('announcements').once('value').then(snapshot => {
-      listEl.innerHTML = '';
-      snapshot.forEach(child => {
-        const data = child.val();
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td>${data.title}</td>
-          <td>${data.content}</td>
-          <td>${data.priority}</td>
-          <td>${new Date(data.timestamp * 1000).toLocaleString()}</td>
-          <td>${data.isActive ? '启用' : '停用'}</td>
-          <td><a href="${data.imageUrl}" target="_blank">查看图片</a></td>
-          <td>
-            <button class="toggle">${data.isActive ? '停用' : '启用'}</button>
-            <button class="edit">编辑</button>
-            <button class="delete">删除</button>
-          </td>
-        `;
-        tr.querySelector('.toggle').onclick = () => toggleActive(child.key, !data.isActive);
-        tr.querySelector('.delete').onclick = () => deleteAnnouncement(child.key);
-        tr.querySelector('.edit').onclick = () => editAnnouncement(child.key, data);
-        listEl.appendChild(tr);
-      });
-    });
-  }
+      /* ---------------- 运行状态 ---------------- */
+      const state = {
+        user: null,
+        items: [],
+        loading: true,
+        loadError: null,
+        filter: 'all',
+        query: '',
+        sort: 'priority',
+        busyKeys: new Set(),
+        connected: true,
+        claimIsAdmin: null,
+        claimWarningDismissed: false
+      };
 
-  // 新增公告
-  addForm.onsubmit = e => {
-    e.preventDefault();
-    const newKey = db.ref('announcements').push().key;
-    db.ref('announcements/' + newKey).set({
-      title: document.getElementById('title').value,
-      content: document.getElementById('content').value,
-      imageUrl: document.getElementById('imageUrl').value || '',
-      positiveText: document.getElementById('positiveText').value || '',
-      negativeText: document.getElementById('negativeText').value || '',
-      priority: parseInt(document.getElementById('priority').value || 1),
-      timestamp: Math.floor(Date.now() / 1000),
-      isActive: true
-    }).then(() => {
-      addForm.reset();
-      loadAnnouncements();
-    }).catch((err) => {
-      alert("写入失败：" + err.message);
-    });
-  };
+      let db = null;
+      let auth = null;
+      let activeRef = null;
+      let activeOnValue = null;
+      let connRef = null;
+      let connCb = null;
 
-  // 切换公告状态
-  function toggleActive(key, active) {
-    db.ref('announcements/' + key + '/isActive').set(active).then(loadAnnouncements);
-  }
+      /* ============================================================
+       * 工具函数
+       * ============================================================ */
+      function safeHttpUrl(value) {
+        if (typeof value !== 'string') return null;
+        const raw = value.trim();
+        if (!raw) return null;
+        try {
+          const url = new URL(raw);
+          return (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : null;
+        } catch (e) {
+          return null;
+        }
+      }
 
-  // 删除公告
-  function deleteAnnouncement(key) {
-    if (confirm('确定要删除该公告吗？')) {
-      db.ref('announcements/' + key).remove().then(loadAnnouncements);
-    }
-  }
+      function formatTimestamp(seconds) {
+        if (!Number.isFinite(seconds) || seconds <= 0) return '未记录时间';
+        const date = new Date(seconds * 1000);
+        if (Number.isNaN(date.getTime())) return '未记录时间';
+        try {
+          return new Intl.DateTimeFormat('zh-CN', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hour12: false
+          }).format(date);
+        } catch (e) {
+          return date.toLocaleString();
+        }
+      }
 
-  // 编辑公告
-  function editAnnouncement(key, data) {
-    const newTitle = prompt('修改标题：', data.title);
-    const newContent = prompt('修改内容：', data.content);
-    const newImageUrl = prompt('修改图片URL：', data.imageUrl);
-    const newPositiveText = prompt('修改确定按钮文本：', data.positiveText);
-    const newNegativeText = prompt('修改取消按钮文本：', data.negativeText);
-    const newPriority = prompt('修改优先级：', data.priority);
+      function shorten(text, max) {
+        const s = String(text == null ? '' : text);
+        return s.length > max ? s.slice(0, max - 1) + '…' : s;
+      }
 
-    if (newTitle !== null && newContent !== null && newPriority !== null) {
-      db.ref('announcements/' + key).update({
-        title: newTitle,
-        content: newContent,
-        imageUrl: newImageUrl || '',
-        positiveText: newPositiveText || '确定',
-        negativeText: newNegativeText || '取消',
-        priority: parseInt(newPriority),
-        timestamp: Math.floor(Date.now() / 1000), // 更新时间戳
-      }).then(loadAnnouncements);
-    }
-  }
-</script>
+      function normalizeItem(key, raw) {
+        const value = raw && typeof raw === 'object' ? raw : {};
+        const asString = (v) => typeof v === 'string' ? v : (v == null ? '' : String(v));
+        const priority = Number(value.priority);
+        const timestamp = Number(value.timestamp);
+        return {
+          key: String(key),
+          title: asString(value.title),
+          content: asString(value.content),
+          imageUrl: asString(value.imageUrl),
+          positiveText: asString(value.positiveText),
+          negativeText: asString(value.negativeText),
+          priority: Number.isFinite(priority) ? priority : 1,
+          timestamp: Number.isFinite(timestamp) ? timestamp : 0,
+          isActive: value.isActive === true
+        };
+      }
+
+      function describeDbError(err, fallback) {
+        const code = String((err && (err.code || err.name)) || '');
+        const message = String((err && err.message) || '');
+        const text = (code + ' ' + message).toLowerCase();
+        if (text.indexOf('permission_denied') !== -1 || text.indexOf('permission denied') !== -1) {
+          return '没有操作权限。请确认登录账号拥有 isAdmin 管理员声明，并且 Realtime Database 规则允许读写 announcements 节点。';
+        }
+        if (text.indexOf('network') !== -1 || text.indexOf('offline') !== -1) {
+          return '网络连接失败，请检查网络后重试。';
+        }
+        if (text.indexOf('timeout') !== -1 || text.indexOf('maxretry') !== -1) {
+          return '操作超时，请检查网络后重试。';
+        }
+        const detail = message || code;
+        return detail ? fallback + '：' + detail : fallback;
+      }
+
+      function mapAuthError(err) {
+        const code = String((err && err.code) || '');
+        switch (code) {
+          case 'auth/invalid-email':
+            return '邮箱格式不正确，请检查后重试。';
+          case 'auth/user-disabled':
+            return '该账号已被禁用，请联系项目管理员。';
+          case 'auth/user-not-found':
+          case 'auth/wrong-password':
+          case 'auth/invalid-credential':
+          case 'auth/invalid-login-credentials':
+            return '邮箱或密码不正确。';
+          case 'auth/too-many-requests':
+            return '尝试次数过多，请稍后再试。';
+          case 'auth/network-request-failed':
+            return '网络连接失败，请检查网络后重试。';
+          case 'auth/operation-not-allowed':
+            return '项目尚未启用「邮箱/密码」登录方式，请先在 Firebase 控制台开启。';
+          case 'auth/missing-password':
+            return '请输入密码。';
+          default: {
+            const message = (err && err.message) ? err.message : '';
+            return '登录失败' + (message ? '：' + message : '，请稍后重试。');
+          }
+        }
+      }
+
+      /* ============================================================
+       * 屏幕切换 / 启动
+       * ============================================================ */
+      const SCREENS = ['bootScreen', 'configScreen', 'fatalScreen', 'loginScreen', 'appScreen'];
+
+      function showScreen(name) {
+        SCREENS.forEach((id) => { $(id).hidden = (id !== name); });
+      }
+
+      function showFatal(message) {
+        if (message) $('fatalMessage').textContent = message;
+        showScreen('fatalScreen');
+      }
+
+      function missingConfigKeys() {
+        return REQUIRED_CONFIG_KEYS.filter((key) => !String(firebaseConfig[key] || '').trim());
+      }
+
+      /* ============================================================
+       * 轻提示
+       * ============================================================ */
+      function showToast(message, type) {
+        const kind = type || 'info';
+        const region = $('toastRegion');
+        while (region.children.length >= 4) region.firstElementChild.remove();
+        const node = $('toastTemplate').content.firstElementChild.cloneNode(true);
+        node.classList.add('toast-' + kind);
+        node.querySelector('[data-role="toast-message"]').textContent = message;
+        const icon = node.querySelector('[data-role="toast-icon"]');
+        if (icon) icon.setAttribute('href', kind === 'success' ? '#i-check' : kind === 'error' ? '#i-alert' : '#i-info');
+        const remove = () => {
+          if (!node.isConnected || node.classList.contains('is-leaving')) return;
+          node.classList.add('is-leaving');
+          setTimeout(() => node.remove(), 200);
+        };
+        node.querySelector('[data-action="dismiss-toast"]').addEventListener('click', remove);
+        region.appendChild(node);
+        setTimeout(remove, kind === 'error' ? 6500 : 3800);
+      }
+
+      /* ============================================================
+       * 主题
+       * ============================================================ */
+      function renderThemeToggle() {
+        const dark = document.documentElement.dataset.theme === 'dark';
+        const btn = $('themeToggle');
+        // 主题按钮位于 #appScreen 的顶栏中；正常加载完整页面时一定存在。
+        // 兜底：若页面被嵌入到不含该按钮的模板里，也不应抛出异常影响其余脚本。
+        if (!btn) return;
+        const label = dark ? '切换到浅色主题' : '切换到深色主题';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        const icon = $('themeIcon');
+        if (icon) icon.setAttribute('href', dark ? '#i-sun' : '#i-moon');
+      }
+
+      function switchTheme(next) {
+        const root = document.documentElement;
+        root.classList.add('theme-instant');
+        root.dataset.theme = next;
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => root.classList.remove('theme-instant')));
+      }
+
+      function initTheme() {
+        renderThemeToggle();
+        const themeButton = $('themeToggle');
+        if (!themeButton) return;
+        themeButton.addEventListener('click', () => {
+          const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          switchTheme(next);
+          try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 忽略 */ }
+          renderThemeToggle();
+        });
+        try {
+          const media = window.matchMedia('(prefers-color-scheme: dark)');
+          const onChange = (event) => {
+            let saved = null;
+            try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* 忽略 */ }
+            if (saved !== 'light' && saved !== 'dark') {
+              switchTheme(event.matches ? 'dark' : 'light');
+              renderThemeToggle();
+            }
+          };
+          if (media.addEventListener) media.addEventListener('change', onChange);
+          else if (media.addListener) media.addListener(onChange);
+        } catch (e) { /* 忽略 */ }
+      }
+
+      /* ============================================================
+       * 登录 / 退出
+       * ============================================================ */
+      function setLoginError(message) {
+        const box = $('loginError');
+        box.textContent = message || '';
+        box.hidden = !message;
+      }
+
+      function setLoginBusy(busy) {
+        $('loginEmail').disabled = busy;
+        $('loginPassword').disabled = busy;
+        $('togglePasswordBtn').disabled = busy;
+        $('loginBtn').disabled = busy;
+        $('loginBtn').setAttribute('aria-busy', busy ? 'true' : 'false');
+        $('loginBtnText').textContent = busy ? '登录中…' : '登录';
+      }
+
+      async function handleLoginSubmit(event) {
+        event.preventDefault();
+        if (!auth) return;
+        setLoginError('');
+        const email = $('loginEmail').value.trim();
+        const password = $('loginPassword').value;
+        if (!email) { setLoginError('请输入管理员邮箱。'); $('loginEmail').focus(); return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setLoginError('邮箱格式不正确，请检查后重试。'); $('loginEmail').focus(); return; }
+        if (!password) { setLoginError('请输入密码。'); $('loginPassword').focus(); return; }
+        setLoginBusy(true);
+        try {
+          await auth.signInWithEmailAndPassword(email, password);
+          $('loginPassword').value = '';
+          resetPasswordVisibility();
+        } catch (err) {
+          setLoginError(mapAuthError(err));
+        } finally {
+          setLoginBusy(false);
+        }
+      }
+
+      function resetPasswordVisibility() {
+        $('loginPassword').type = 'password';
+        $('togglePasswordBtn').setAttribute('aria-pressed', 'false');
+        $('togglePasswordBtn').setAttribute('aria-label', '显示密码');
+        $('togglePasswordBtn').title = '显示密码';
+        $('eyeIcon').setAttribute('href', '#i-eye');
+      }
+
+      async function handleSignOut() {
+        if (!auth) return;
+        $('signOutBtn').disabled = true;
+        try {
+          await auth.signOut();
+          showToast('已退出登录', 'info');
+        } catch (err) {
+          showToast('退出失败：' + ((err && err.message) || '请稍后重试'), 'error');
+        } finally {
+          $('signOutBtn').disabled = false;
+        }
+      }
+
+      function closeAllDialogs() {
+        ['editorDialog', 'previewDialog', 'confirmDialog'].forEach((id) => {
+          const dialog = $(id);
+          if (dialog.open) dialog.close();
+        });
+      }
+
+      function handleAuthChanged(user) {
+        if (!user) {
+          const previousEmail = state.user && state.user.email;
+          teardownSession();
+          closeAllDialogs();
+          resetPasswordVisibility();
+          $('loginPassword').value = '';
+          if (previousEmail && !$('loginEmail').value.trim()) $('loginEmail').value = previousEmail;
+          showScreen('loginScreen');
+          setTimeout(() => {
+            if ($('loginScreen').hidden) return;
+            if ($('loginEmail').value.trim()) $('loginPassword').focus();
+            else $('loginEmail').focus();
+          }, 60);
+          return;
+        }
+        state.user = user;
+        state.filter = 'all';
+        state.query = '';
+        state.sort = 'priority';
+        state.items = [];
+        state.loading = true;
+        state.loadError = null;
+        state.busyKeys.clear();
+        state.claimIsAdmin = null;
+        state.claimWarningDismissed = false;
+        $('searchInput').value = '';
+        $('clearSearchBtn').hidden = true;
+        $('sortSelect').value = 'priority';
+        syncFilterButtons();
+        $('userEmail').textContent = user.email || '管理员';
+        $('userAvatar').textContent = String(user.email || 'A').trim().charAt(0).toUpperCase() || 'A';
+        $('userEmail').title = user.email || '';
+        showScreen('appScreen');
+        checkAdminClaim(user);
+        startListening();
+      }
+
+      function teardownSession() {
+        detachListeners();
+        state.user = null;
+        state.items = [];
+        state.loading = true;
+        state.loadError = null;
+        state.busyKeys.clear();
+        state.claimIsAdmin = null;
+        state.claimWarningDismissed = false;
+        updateAdminBanner();
+        renderAll();
+      }
+
+      async function checkAdminClaim(user) {
+        state.claimIsAdmin = null;
+        updateAdminBanner();
+        try {
+          const result = await user.getIdTokenResult();
+          if (state.user !== user) return;
+          state.claimIsAdmin = !!(result && result.claims && result.claims.isAdmin === true);
+        } catch (err) {
+          if (state.user !== user) return;
+          state.claimIsAdmin = null;
+        }
+        updateAdminBanner();
+      }
+
+      function updateAdminBanner() {
+        const show = !!state.user && state.claimIsAdmin === false && !state.claimWarningDismissed;
+        $('adminBanner').hidden = !show;
+      }
+
+      /* ============================================================
+       * 实时监听
+       * ============================================================ */
+      function detachListeners() {
+        if (activeRef && activeOnValue) {
+          try { activeRef.off('value', activeOnValue); } catch (e) { /* 忽略 */ }
+        }
+        activeRef = null;
+        activeOnValue = null;
+        if (connRef && connCb) {
+          try { connRef.off('value', connCb); } catch (e) { /* 忽略 */ }
+        }
+        connRef = null;
+        connCb = null;
+        state.connected = true;
+        renderConnection();
+      }
+
+      function startListening() {
+        if (!db) return;
+        detachListeners();
+        state.loading = true;
+        state.loadError = null;
+        renderAll();
+
+        const ref = db.ref('announcements');
+        const onValue = (snapshot) => {
+          const items = [];
+          snapshot.forEach((child) => {
+            const raw = typeof child.val === 'function' ? child.val() : child.val;
+            if (!raw || typeof raw !== 'object') return;
+            items.push(normalizeItem(child.key, raw));
+          });
+          state.items = items;
+          state.loading = false;
+          state.loadError = null;
+          renderAll();
+        };
+        const onError = (err) => {
+          state.loading = false;
+          state.loadError = describeDbError(err, '读取公告失败');
+          renderAll();
+        };
+        activeRef = ref;
+        activeOnValue = onValue;
+        ref.on('value', onValue, onError);
+        watchConnection();
+      }
+
+      function watchConnection() {
+        if (connRef && connCb) {
+          try { connRef.off('value', connCb); } catch (e) { /* 忽略 */ }
+        }
+        try {
+          connRef = db.ref('.info/connected');
+          connCb = (snapshot) => {
+            const connected = snapshot.val() === true;
+            if (state.connected === connected) return;
+            state.connected = connected;
+            renderConnection();
+          };
+          connRef.on('value', connCb, () => { /* 连接状态不可用时保持默认 */ });
+        } catch (e) {
+          connRef = null;
+          connCb = null;
+        }
+      }
+
+      function renderConnection() {
+        const offline = !state.connected;
+        $('connPill').classList.toggle('is-offline', offline);
+        $('connText').textContent = offline ? '离线，重连中' : '实时同步';
+        $('connPill').title = offline ? '与 Firebase 的连接已断开，正在自动重连' : '列表会实时同步 Firebase 的改动';
+      }
+
+      /* ============================================================
+       * 派生数据 / 渲染
+       * ============================================================ */
+      const SORTERS = {
+        priority: (a, b) => a.priority - b.priority || b.timestamp - a.timestamp || compareText(a.key, b.key),
+        newest: (a, b) => b.timestamp - a.timestamp || a.priority - b.priority || compareText(a.key, b.key),
+        oldest: (a, b) => a.timestamp - b.timestamp || a.priority - b.priority || compareText(a.key, b.key)
+      };
+
+      function compareText(a, b) {
+        return a < b ? -1 : (a > b ? 1 : 0);
+      }
+
+      function getVisibleItems() {
+        const query = state.query.trim().toLowerCase();
+        let list = state.items;
+        if (state.filter === 'active') list = list.filter((item) => item.isActive);
+        else if (state.filter === 'inactive') list = list.filter((item) => !item.isActive);
+        if (query) {
+          list = list.filter((item) => (item.title + '\n' + item.content).toLowerCase().indexOf(query) !== -1);
+        }
+        const sorter = SORTERS[state.sort] || SORTERS.priority;
+        return list.slice().sort(sorter);
+      }
+
+      function renderAll() {
+        renderStats();
+        renderFilterCounts();
+        renderList();
+      }
+
+      function renderStats() {
+        const ready = !state.loading && !state.loadError;
+        const items = state.items;
+        $('statTotal').textContent = ready ? String(items.length) : '—';
+        $('statActive').textContent = ready ? String(items.filter((item) => item.isActive).length) : '—';
+        $('statInactive').textContent = ready ? String(items.filter((item) => !item.isActive).length) : '—';
+        $('statWithImage').textContent = ready ? String(items.filter((item) => safeHttpUrl(item.imageUrl)).length) : '—';
+      }
+
+      function renderFilterCounts() {
+        const ready = !state.loading && !state.loadError;
+        const active = state.items.filter((item) => item.isActive).length;
+        const counts = { all: state.items.length, active: active, inactive: state.items.length - active };
+        Object.keys(counts).forEach((key) => {
+          const node = document.querySelector('#statusFilter [data-count="' + key + '"]');
+          if (node) node.textContent = ready ? String(counts[key]) : '–';
+        });
+      }
+
+      function syncFilterButtons() {
+        document.querySelectorAll('#statusFilter .seg-btn').forEach((btn) => {
+          const selected = btn.dataset.filter === state.filter;
+          btn.classList.toggle('is-active', selected);
+          btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+      }
+
+      function summaryText() {
+        if (state.loading) return '正在读取公告…';
+        if (state.loadError) return '读取失败';
+        const total = state.items.length;
+        const shown = getVisibleItems().length;
+        if (total === 0) return '共 0 条公告';
+        return shown === total ? '共 ' + total + ' 条公告' : '显示 ' + shown + ' / 共 ' + total + ' 条公告';
+      }
+
+      function focusCardAction(key, action) {
+        const card = Array.prototype.find.call(
+          document.querySelectorAll('#listContainer .card'),
+          (node) => node.dataset.key === key
+        );
+        if (!card) return;
+        const button = card.querySelector('button[data-action="' + action + '"]');
+        if (button && !button.disabled) button.focus({ preventScroll: true });
+      }
+
+      function renderList() {
+        const host = $('listContainer');
+        host.replaceChildren();
+        $('resultSummary').textContent = summaryText();
+
+        if (state.loading) {
+          for (let i = 0; i < 3; i++) host.appendChild($('skeletonTemplate').content.cloneNode(true));
+          return;
+        }
+        if (state.loadError) {
+          const node = $('errorTemplate').content.cloneNode(true);
+          node.querySelector('[data-role="error-message"]').textContent = state.loadError;
+          host.appendChild(node);
+          return;
+        }
+        if (state.items.length === 0) {
+          host.appendChild($('emptyTemplate').content.cloneNode(true));
+          return;
+        }
+        const visible = getVisibleItems();
+        if (visible.length === 0) {
+          host.appendChild($('noResultsTemplate').content.cloneNode(true));
+          return;
+        }
+        const fragment = document.createDocumentFragment();
+        visible.forEach((item) => fragment.appendChild(buildCard(item)));
+        host.appendChild(fragment);
+      }
+
+      function buildCard(item) {
+        const node = $('cardTemplate').content.firstElementChild.cloneNode(true);
+        node.dataset.key = item.key;
+        node.classList.toggle('is-inactive', !item.isActive);
+
+        const status = node.querySelector('[data-role="status"]');
+        status.classList.add(item.isActive ? 'pill-active' : 'pill-inactive');
+        node.querySelector('[data-role="status-text"]').textContent = item.isActive ? '已启用' : '已停用';
+        node.querySelector('[data-role="priority"]').textContent = '优先级 ' + item.priority;
+
+        const title = item.title.trim();
+        node.querySelector('[data-role="title"]').textContent = title || '（未填写标题）';
+
+        const contentEl = node.querySelector('[data-role="content"]');
+        const content = item.content.trim();
+        contentEl.textContent = content || '（无正文）';
+        if (!content) contentEl.classList.add('is-placeholder');
+
+        const hasTime = Number.isFinite(item.timestamp) && item.timestamp > 0;
+        node.querySelector('[data-role="time-text"]').textContent = formatTimestamp(item.timestamp);
+        node.querySelector('[data-role="time"]').title = hasTime ? '最后更新：' + formatTimestamp(item.timestamp) : '这条公告没有时间戳';
+
+        const imageUrl = safeHttpUrl(item.imageUrl);
+        if (imageUrl) {
+          const wrap = node.querySelector('[data-role="media-wrap"]');
+          const img = node.querySelector('[data-role="image"]');
+          wrap.hidden = false;
+          node.querySelector('[data-role="media-pill"]').hidden = false;
+          img.alt = '公告配图：' + (title || '未命名公告');
+          img.addEventListener('error', () => {
+            wrap.hidden = true;
+            node.querySelector('[data-role="media-pill"]').hidden = true;
+          }, { once: true });
+          img.src = imageUrl;
+        }
+
+        const busy = state.busyKeys.has(item.key);
+        const toggleBtn = node.querySelector('[data-action="toggle"]');
+        toggleBtn.disabled = busy;
+        toggleBtn.title = item.isActive ? '停用后应用端不再展示这条公告' : '启用后应用端会展示这条公告';
+        node.querySelector('[data-role="toggle-text"]').textContent = busy ? '处理中…' : (item.isActive ? '停用' : '启用');
+        const previewBtn = node.querySelector('[data-action="preview"]');
+        previewBtn.title = '预览应用内公告弹窗效果';
+
+        return node;
+      }
+
+      /* ============================================================
+       * 列表交互：筛选 / 排序 / 搜索 / 操作
+       * ============================================================ */
+      function clearFilters() {
+        state.query = '';
+        state.filter = 'all';
+        $('searchInput').value = '';
+        $('clearSearchBtn').hidden = true;
+        syncFilterButtons();
+        renderList();
+        $('searchInput').focus();
+      }
+
+      async function toggleActive(key) {
+        const item = state.items.find((entry) => entry.key === key);
+        if (!item || state.busyKeys.has(key)) return;
+        const next = !item.isActive;
+        state.busyKeys.add(key);
+        renderList();
+        try {
+          await db.ref('announcements/' + key + '/isActive').set(next);
+          state.items = state.items.map((entry) => entry.key === key ? Object.assign({}, entry, { isActive: next }) : entry);
+          showToast(next ? '已启用「' + shorten(item.title || '未命名公告', 24) + '」' : '已停用「' + shorten(item.title || '未命名公告', 24) + '」', 'success');
+        } catch (err) {
+          showToast(describeDbError(err, next ? '启用失败' : '停用失败'), 'error');
+        } finally {
+          state.busyKeys.delete(key);
+          renderAll();
+          focusCardAction(key, 'toggle');
+        }
+      }
+
+      function confirmDelete(key) {
+        const item = state.items.find((entry) => entry.key === key);
+        if (!item) { showToast('这条公告已不存在，列表已更新。', 'error'); return; }
+        askConfirm({
+          title: '删除这条公告？',
+          message: '「' + shorten(item.title.trim() || '未命名公告', 40) + '」删除后无法恢复，应用端也不会再展示它。如只想暂时下线，可以选择「停用」。',
+          confirmText: '删除公告',
+          danger: true
+        }, async () => {
+          await db.ref('announcements/' + key).remove();
+          showToast('公告已删除', 'success');
+        });
+      }
+
+      function handleListClick(event) {
+        const button = event.target.closest ? event.target.closest('button[data-action]') : null;
+        if (!button || button.disabled) return;
+        const action = button.dataset.action;
+        if (action === 'retry') { startListening(); return; }
+        if (action === 'create') { openEditor('create'); return; }
+        if (action === 'clear-filters') { clearFilters(); return; }
+        const card = button.closest('.card');
+        if (!card) return;
+        const key = card.dataset.key;
+        if (!key) return;
+        if (action === 'preview') openPreview(key);
+        else if (action === 'edit') openEditor('edit', key);
+        else if (action === 'toggle') toggleActive(key);
+        else if (action === 'delete') confirmDelete(key);
+      }
+
+      /* ============================================================
+       * 确认对话框
+       * ============================================================ */
+      let confirmHandler = null;
+      let confirmBusy = false;
+      let confirmDefaultLabel = '确认';
+
+      function setConfirmBusy(busy) {
+        confirmBusy = busy;
+        $('confirmCancelBtn').disabled = busy;
+        $('confirmOkBtn').disabled = busy;
+        $('confirmOkBtn').textContent = busy ? '处理中…' : confirmDefaultLabel;
+      }
+
+      function askConfirm(options, handler) {
+        confirmHandler = handler;
+        confirmDefaultLabel = options.confirmText || '确认';
+        $('confirmTitle').textContent = options.title || '请确认';
+        $('confirmMessage').textContent = options.message || '';
+        $('confirmOkBtn').className = 'btn ' + (options.danger ? 'btn-danger' : 'btn-primary');
+        setConfirmBusy(false);
+        $('confirmError').hidden = true;
+        $('confirmError').textContent = '';
+        if ($('confirmDialog').open) $('confirmDialog').close();
+        $('confirmDialog').showModal();
+        $('confirmCancelBtn').focus();
+      }
+
+      async function handleConfirmOk() {
+        if (confirmBusy || !confirmHandler) return;
+        setConfirmBusy(true);
+        $('confirmError').hidden = true;
+        $('confirmError').textContent = '';
+        try {
+          await confirmHandler();
+          if ($('confirmDialog').open) $('confirmDialog').close();
+        } catch (err) {
+          $('confirmError').textContent = describeDbError(err, '操作失败');
+          $('confirmError').hidden = false;
+        } finally {
+          setConfirmBusy(false);
+        }
+      }
+
+      /* ============================================================
+       * 新增 / 编辑对话框
+       * ============================================================ */
+      let editorMode = 'create';
+      let editorKey = null;
+      let editorSaving = false;
+      let editorInitialSignature = '';
+      let editorDefaultLabel = '发布公告';
+      let imagePreviewTimer = 0;
+      let imagePreviewSeq = 0;
+
+      function editorInputs() {
+        return [$('titleInput'), $('contentInput'), $('imageUrlInput'), $('positiveInput'), $('negativeInput'), $('priorityInput'), $('activeInput')];
+      }
+
+      function fieldInput(name) {
+        switch (name) {
+          case 'title': return $('titleInput');
+          case 'content': return $('contentInput');
+          case 'imageUrl': return $('imageUrlInput');
+          case 'priority': return $('priorityInput');
+          case 'positive': return $('positiveInput');
+          case 'negative': return $('negativeInput');
+          default: return null;
+        }
+      }
+
+      function fieldErrorEl(name) {
+        return $('err-' + name);
+      }
+
+      function setFieldError(name, message) {
+        const errorEl = fieldErrorEl(name);
+        const input = fieldInput(name);
+        if (!errorEl || !input) return;
+        errorEl.textContent = message || '';
+        errorEl.hidden = !message;
+        if (message) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+      }
+
+      function clearAllFieldErrors() {
+        FIELD_ORDER.forEach((name) => setFieldError(name, ''));
+      }
+
+      function hideFormError() {
+        const box = $('formError');
+        box.hidden = true;
+        box.textContent = '';
+      }
+
+      function showFormError(message) {
+        const box = $('formError');
+        box.textContent = message;
+        box.hidden = !message;
+        if (message && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+      }
+
+      function formSignature() {
+        return JSON.stringify([
+          $('titleInput').value, $('contentInput').value, $('imageUrlInput').value,
+          $('positiveInput').value, $('negativeInput').value, $('priorityInput').value, $('activeInput').checked
+        ]);
+      }
+
+      function updateContentCount() {
+        const input = $('contentInput');
+        const max = input.maxLength > 0 ? input.maxLength : 5000;
+        $('contentCount').textContent = input.value.length + ' / ' + max;
+      }
+
+      function updateActiveText() {
+        $('activeText').textContent = $('activeInput').checked ? '启用（应用内可见）' : '停用（仅管理端可见）';
+      }
+
+      function clearImagePreview() {
+        clearTimeout(imagePreviewTimer);
+        imagePreviewSeq++;
+        $('imagePreview').hidden = true;
+        $('imagePreview').classList.remove('is-error');
+        const img = $('imagePreviewImg');
+        img.onload = null;
+        img.onerror = null;
+        img.hidden = true;
+        img.removeAttribute('src');
+        $('imagePreviewStatus').hidden = true;
+        $('imagePreviewStatus').textContent = '';
+        $('imagePreviewLink').hidden = true;
+        $('imagePreviewLink').removeAttribute('href');
+      }
+
+      function scheduleImagePreview() {
+        clearTimeout(imagePreviewTimer);
+        imagePreviewTimer = setTimeout(updateImagePreview, 350);
+      }
+
+      function updateImagePreview() {
+        clearTimeout(imagePreviewTimer);
+        const seq = ++imagePreviewSeq;
+        const box = $('imagePreview');
+        const img = $('imagePreviewImg');
+        const statusEl = $('imagePreviewStatus');
+        const link = $('imagePreviewLink');
+        const raw = $('imageUrlInput').value.trim();
+        if (!raw) { clearImagePreview(); return; }
+
+        box.hidden = false;
+        link.hidden = true;
+        link.removeAttribute('href');
+        const url = safeHttpUrl(raw);
+        if (!url) {
+          box.classList.add('is-error');
+          img.onload = null;
+          img.onerror = null;
+          img.hidden = true;
+          img.removeAttribute('src');
+          statusEl.hidden = false;
+          statusEl.textContent = '链接格式不正确，仅支持 http:// 或 https:// 开头的图片地址';
+          return;
+        }
+        box.classList.remove('is-error');
+        img.onload = () => {
+          if (seq !== imagePreviewSeq) return;
+          img.hidden = false;
+          statusEl.hidden = true;
+          box.classList.remove('is-error');
+        };
+        img.onerror = () => {
+          if (seq !== imagePreviewSeq) return;
+          img.hidden = true;
+          statusEl.hidden = false;
+          statusEl.textContent = '图片无法加载，请检查链接是否可以公开访问';
+          box.classList.add('is-error');
+        };
+        img.hidden = false;
+        statusEl.hidden = false;
+        statusEl.textContent = '图片加载中…';
+        img.src = url;
+        link.href = url;
+        link.hidden = false;
+        if (img.complete && img.naturalWidth > 0) {
+          img.onload();
+        }
+      }
+
+      function openEditor(mode, key) {
+        if (!state.user) return;
+        clearAllFieldErrors();
+        hideFormError();
+        editorMode = mode;
+        editorKey = (mode === 'edit') ? key : null;
+
+        if (mode === 'edit') {
+          const item = state.items.find((entry) => entry.key === key);
+          if (!item) { showToast('这条公告已不存在，列表已更新。', 'error'); return; }
+          $('editorHeading').textContent = '编辑公告';
+          $('editorSubheading').textContent = '修改后保存，应用端会立即看到最新内容。';
+          $('titleInput').value = item.title;
+          $('contentInput').value = item.content;
+          $('imageUrlInput').value = item.imageUrl;
+          $('positiveInput').value = item.positiveText;
+          $('negativeInput').value = item.negativeText;
+          $('priorityInput').value = String(item.priority);
+          $('activeInput').checked = item.isActive;
+          editorDefaultLabel = '保存修改';
+        } else {
+          $('editorHeading').textContent = '新增公告';
+          $('editorSubheading').textContent = '发布后会立即出现在应用首页（需要处于启用状态）。';
+          $('editorForm').reset();
+          $('priorityInput').value = '2';
+          $('activeInput').checked = true;
+          editorDefaultLabel = '发布公告';
+        }
+
+        editorSaving = false;
+        $('editorSubmitBtn').classList.remove('is-busy');
+        $('editorSubmitBtn').disabled = false;
+        $('editorCancelBtn').disabled = false;
+        $('editorCloseBtn').disabled = false;
+        $('editorSubmitBtn').querySelector('[data-role="submit-text"]').textContent = editorDefaultLabel;
+        updateContentCount();
+        updateActiveText();
+        editorInputs().forEach((input) => { input.disabled = false; });
+        editorInitialSignature = formSignature();
+
+        if ($('editorDialog').open) $('editorDialog').close();
+        $('editorDialog').showModal();
+        updateImagePreview();
+        $('titleInput').focus();
+      }
+
+      function setEditorBusy(busy) {
+        editorInputs().forEach((input) => { input.disabled = busy; });
+        $('editorSubmitBtn').disabled = busy;
+        $('editorCancelBtn').disabled = busy;
+        $('editorCloseBtn').disabled = busy;
+        $('editorSubmitBtn').classList.toggle('is-busy', busy);
+        $('editorSubmitBtn').querySelector('[data-role="submit-text"]').textContent = busy ? (editorMode === 'edit' ? '保存中…' : '发布中…') : editorDefaultLabel;
+      }
+
+      function isEditorDirty() {
+        return editorInitialSignature !== formSignature();
+      }
+
+      function requestCloseEditor() {
+        if (editorSaving || !$('editorDialog').open) return;
+        if (isEditorDirty()) {
+          askConfirm({
+            title: '放弃未保存的修改？',
+            message: '关闭后，本次填写或修改的内容不会保留。',
+            confirmText: '放弃修改',
+            danger: true
+          }, async () => {
+            editorSaving = true;
+            if ($('editorDialog').open) $('editorDialog').close();
+            editorSaving = false;
+          });
+          return;
+        }
+        $('editorDialog').close();
+      }
+
+      function validateEditor() {
+        const errors = {};
+        if (!$('titleInput').value.trim()) errors.title = '请填写公告标题。';
+        if (!$('contentInput').value.trim()) errors.content = '请填写公告正文。';
+
+        const imageUrl = $('imageUrlInput').value.trim();
+        if (imageUrl && !safeHttpUrl(imageUrl)) {
+          errors.imageUrl = '请输入以 http:// 或 https:// 开头的有效图片链接，或留空。';
+        }
+
+        const priorityRaw = $('priorityInput').value.trim();
+        if (!priorityRaw) {
+          errors.priority = '请填写优先级（0–5 的整数）。';
+        } else if (!NUMBER_RE.test(priorityRaw) || Number(priorityRaw) < 0 || Number(priorityRaw) > 5) {
+          errors.priority = '优先级需为 0–5 的整数，数值越小越靠前。';
+        }
+        return errors;
+      }
+
+      function showEditorErrors(errors) {
+        FIELD_ORDER.forEach((name) => setFieldError(name, errors[name] || ''));
+        const first = FIELD_ORDER.find((name) => errors[name]);
+        if (first) {
+          const input = fieldInput(first);
+          if (input) input.focus();
+        }
+      }
+
+      async function submitEditor() {
+        if (editorSaving || !db) return;
+        hideFormError();
+        const errors = validateEditor();
+        if (Object.keys(errors).length > 0) {
+          showEditorErrors(errors);
+          return;
+        }
+        clearAllFieldErrors();
+
+        const payload = {
+          title: $('titleInput').value.trim(),
+          content: $('contentInput').value.trim(),
+          imageUrl: $('imageUrlInput').value.trim() || null,
+          positiveText: $('positiveInput').value.trim() || null,
+          negativeText: $('negativeInput').value.trim() || null,
+          priority: Number($('priorityInput').value.trim()),
+          timestamp: Math.floor(Date.now() / 1000),
+          isActive: $('activeInput').checked
+        };
+
+        const wasEdit = editorMode === 'edit';
+        editorSaving = true;
+        setEditorBusy(true);
+        try {
+          if (wasEdit) {
+            if (!editorKey) throw new Error('缺少公告 ID');
+            await db.ref('announcements/' + editorKey).update(payload);
+          } else {
+            const newKey = db.ref('announcements').push().key;
+            if (!newKey) throw new Error('无法生成公告 ID');
+            await db.ref('announcements/' + newKey).set(payload);
+          }
+          editorSaving = false;
+          if ($('editorDialog').open) $('editorDialog').close();
+          showToast(wasEdit ? '公告已更新' : '公告已发布', 'success');
+        } catch (err) {
+          showFormError(describeDbError(err, '保存失败'));
+        } finally {
+          editorSaving = false;
+          if ($('editorDialog').open) setEditorBusy(false);
+        }
+      }
+
+      /* ============================================================
+       * 公告预览
+       * ============================================================ */
+      const LINK_RE = /https?:\/\/[^\s<>"']+/g;
+      const TRAILING_RE = /[)\]}>,.;:!?，。；：！？）】》」』]+$/;
+
+      function linkify(text) {
+        const nodes = [];
+        let last = 0;
+        let match;
+        LINK_RE.lastIndex = 0;
+        while ((match = LINK_RE.exec(text)) !== null) {
+          if (match.index > last) nodes.push(document.createTextNode(text.slice(last, match.index)));
+          let raw = match[0];
+          let trailing = '';
+          const trail = raw.match(TRAILING_RE);
+          if (trail) {
+            trailing = trail[0];
+            raw = raw.slice(0, raw.length - trailing.length);
+          }
+          const safe = safeHttpUrl(raw);
+          if (safe) {
+            const anchor = document.createElement('a');
+            anchor.href = safe;
+            anchor.textContent = raw;
+            anchor.target = '_blank';
+            anchor.rel = 'noopener noreferrer';
+            nodes.push(anchor);
+          } else if (raw) {
+            nodes.push(document.createTextNode(raw));
+          }
+          if (trailing) nodes.push(document.createTextNode(trailing));
+          last = match.index + match[0].length;
+        }
+        if (last < text.length) nodes.push(document.createTextNode(text.slice(last)));
+        return nodes;
+      }
+
+      function openPreview(key) {
+        const item = state.items.find((entry) => entry.key === key);
+        if (!item) { showToast('这条公告已不存在，列表已更新。', 'error'); return; }
+
+        const title = item.title.trim() || '（未填写标题）';
+        $('previewTitle').textContent = title;
+        const statusEl = $('previewStatus');
+        statusEl.className = 'pill ' + (item.isActive ? 'pill-active' : 'pill-inactive');
+        statusEl.textContent = item.isActive ? '已启用' : '已停用';
+
+        const timeEl = $('previewTime');
+        if (item.timestamp > 0) {
+          timeEl.hidden = false;
+          timeEl.textContent = formatTimestamp(item.timestamp);
+        } else {
+          timeEl.hidden = true;
+          timeEl.textContent = '';
+        }
+
+        const contentEl = $('previewContent');
+        contentEl.replaceChildren();
+        const content = item.content.trim();
+        if (content) {
+          linkify(content).forEach((node) => contentEl.appendChild(node));
+        } else {
+          contentEl.textContent = '（无正文）';
+          contentEl.classList.add('is-placeholder');
+        }
+        if (content) contentEl.classList.remove('is-placeholder');
+
+        const imageWrap = $('previewImageWrap');
+        const image = $('previewImage');
+        const imageUrl = safeHttpUrl(item.imageUrl);
+        image.onload = null;
+        image.onerror = null;
+        if (imageUrl) {
+          imageWrap.hidden = false;
+          image.onerror = () => { imageWrap.hidden = true; };
+          image.src = imageUrl;
+        } else {
+          imageWrap.hidden = true;
+          image.removeAttribute('src');
+        }
+
+        $('previewPositive').textContent = item.positiveText.trim() || '我明白了';
+        const negative = item.negativeText.trim();
+        $('previewNegative').hidden = !negative;
+        $('previewNegative').textContent = negative || '取消';
+
+        if ($('previewDialog').open) $('previewDialog').close();
+        $('previewDialog').showModal();
+        $('previewCloseBtn').focus();
+      }
+
+      /* ============================================================
+       * 事件绑定
+       * ============================================================ */
+      function bindStaticEvents() {
+        initTheme();
+        $('reloadBtn').addEventListener('click', () => window.location.reload());
+
+        // 登录
+        $('loginForm').addEventListener('submit', handleLoginSubmit);
+        $('loginEmail').addEventListener('input', () => setLoginError(''));
+        $('loginPassword').addEventListener('input', () => setLoginError(''));
+        $('togglePasswordBtn').addEventListener('click', () => {
+          const show = $('loginPassword').type === 'password';
+          $('loginPassword').type = show ? 'text' : 'password';
+          $('togglePasswordBtn').setAttribute('aria-pressed', show ? 'true' : 'false');
+          $('togglePasswordBtn').setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+          $('togglePasswordBtn').title = show ? '隐藏密码' : '显示密码';
+          $('eyeIcon').setAttribute('href', show ? '#i-eye-off' : '#i-eye');
+        });
+
+        // 顶栏
+        $('signOutBtn').addEventListener('click', handleSignOut);
+        $('adminBannerDismiss').addEventListener('click', () => {
+          state.claimWarningDismissed = true;
+          updateAdminBanner();
+        });
+
+        // 页面按钮
+        $('createBtn').addEventListener('click', () => openEditor('create'));
+        $('refreshBtn').addEventListener('click', () => {
+          if (!state.user) return;
+          startListening();
+          showToast('已重新同步公告', 'info');
+        });
+
+        // 搜索
+        $('searchInput').addEventListener('input', () => {
+          state.query = $('searchInput').value;
+          $('clearSearchBtn').hidden = !state.query;
+          renderList();
+        });
+        $('searchInput').addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && state.query) {
+            event.preventDefault();
+            state.query = '';
+            $('searchInput').value = '';
+            $('clearSearchBtn').hidden = true;
+            renderList();
+          }
+        });
+        $('clearSearchBtn').addEventListener('click', () => {
+          state.query = '';
+          $('searchInput').value = '';
+          $('clearSearchBtn').hidden = true;
+          renderList();
+          $('searchInput').focus();
+        });
+
+        // 状态筛选
+        $('statusFilter').addEventListener('click', (event) => {
+          const button = event.target.closest ? event.target.closest('button[data-filter]') : null;
+          if (!button) return;
+          const next = button.dataset.filter;
+          if (!next || next === state.filter) return;
+          state.filter = next;
+          syncFilterButtons();
+          renderList();
+        });
+
+        // 排序
+        $('sortSelect').addEventListener('change', () => {
+          state.sort = $('sortSelect').value;
+          renderList();
+        });
+
+        // 列表操作（事件委托）
+        $('listContainer').addEventListener('click', handleListClick);
+
+        // 确认对话框
+        $('confirmOkBtn').addEventListener('click', handleConfirmOk);
+        $('confirmCancelBtn').addEventListener('click', () => {
+          if (!confirmBusy && $('confirmDialog').open) $('confirmDialog').close();
+        });
+        $('confirmDialog').addEventListener('cancel', (event) => {
+          if (confirmBusy) event.preventDefault();
+        });
+        $('confirmDialog').addEventListener('close', () => {
+          confirmHandler = null;
+          confirmBusy = false;
+          $('confirmError').hidden = true;
+          $('confirmError').textContent = '';
+        });
+        $('confirmDialog').addEventListener('click', (event) => {
+          if (event.target === $('confirmDialog') && !confirmBusy) $('confirmDialog').close();
+        });
+
+        // 编辑对话框
+        $('editorForm').addEventListener('submit', (event) => {
+          event.preventDefault();
+          submitEditor();
+        });
+        $('editorForm').addEventListener('input', (event) => {
+          const target = event.target;
+          const field = target.closest ? target.closest('[data-field]') : null;
+          if (field) setFieldError(field.dataset.field, '');
+          hideFormError();
+          if (target === $('contentInput')) updateContentCount();
+          if (target === $('imageUrlInput')) scheduleImagePreview();
+          if (target === $('activeInput')) updateActiveText();
+        });
+        $('editorForm').addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            submitEditor();
+          }
+        });
+        $('editorCloseBtn').addEventListener('click', requestCloseEditor);
+        $('editorCancelBtn').addEventListener('click', requestCloseEditor);
+        $('editorDialog').addEventListener('cancel', (event) => {
+          event.preventDefault();
+          requestCloseEditor();
+        });
+        $('editorDialog').addEventListener('click', (event) => {
+          if (event.target === $('editorDialog')) requestCloseEditor();
+        });
+        $('editorDialog').addEventListener('close', () => {
+          editorSaving = false;
+          clearImagePreview();
+          hideFormError();
+          clearAllFieldErrors();
+          setEditorBusy(false);
+          editorKey = null;
+        });
+
+        // 预览对话框
+        $('previewCloseBtn').addEventListener('click', () => { if ($('previewDialog').open) $('previewDialog').close(); });
+        $('previewDialog').addEventListener('click', (event) => {
+          if (event.target === $('previewDialog')) { $('previewDialog').close(); return; }
+          const closer = event.target.closest ? event.target.closest('[data-action="close-preview"]') : null;
+          if (closer) $('previewDialog').close();
+        });
+        $('previewDialog').addEventListener('close', () => {
+          const image = $('previewImage');
+          image.onload = null;
+          image.onerror = null;
+          image.removeAttribute('src');
+          $('previewImageWrap').hidden = true;
+        });
+
+        // 键盘快捷聚焦搜索（"/"），输入框或对话框打开时不拦截
+        document.addEventListener('keydown', (event) => {
+          if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+          if ($('appScreen').hidden) return;
+          if (document.querySelector('dialog[open]')) return;
+          const active = document.activeElement;
+          const tag = active ? active.tagName : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable)) return;
+          if ($('loginScreen').hidden) {
+            event.preventDefault();
+            $('searchInput').focus();
+          }
+        });
+      }
+
+      /* ============================================================
+       * 启动
+       * ============================================================ */
+      function init() {
+        bindStaticEvents();
+
+        const missing = missingConfigKeys();
+        if (missing.length > 0) {
+          const list = $('configMissingList');
+          missing.forEach((key) => {
+            const li = document.createElement('li');
+            li.textContent = key;
+            list.appendChild(li);
+          });
+          showScreen('configScreen');
+          return;
+        }
+        if (typeof firebase === 'undefined') {
+          showFatal('Firebase SDK 没有加载成功。请检查网络连接（需要访问 gstatic.com），然后刷新页面重试。');
+          return;
+        }
+        try {
+          firebase.initializeApp(firebaseConfig);
+          db = firebase.database();
+          auth = firebase.auth();
+        } catch (err) {
+          showFatal('Firebase 初始化失败：' + ((err && err.message) || '请检查 firebaseConfig 是否正确。'));
+          return;
+        }
+        auth.onAuthStateChanged(handleAuthChanged, (err) => {
+          showScreen('loginScreen');
+          setLoginError('登录状态初始化失败：' + ((err && err.message) || '请刷新页面重试。'));
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
 </body>
 </html>

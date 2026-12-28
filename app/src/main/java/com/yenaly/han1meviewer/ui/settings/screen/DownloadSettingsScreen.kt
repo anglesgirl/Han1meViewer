@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.R
+import com.yenaly.han1meviewer.ui.component.settings.SettingInfoItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingNavigationItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingSliderItem
 import com.yenaly.han1meviewer.ui.component.settings.SettingSwitchItem
@@ -21,6 +22,7 @@ data class DownloadSettingsUiState(
     val downloadSpeedLimitSummary: String,
     val downloadAutoGroup: Boolean = true,
     val collapseDownloadedGroup: Boolean = false,
+    val isSafMode: Boolean = false,
 )
 
 @Composable
@@ -30,6 +32,7 @@ fun DownloadSettingsScreen(
     maxDownloadSpeedLimitIndex: Int,
     onOpenDownloadPath: () -> Unit,
     onRestoreDefaultPath: () -> Unit,
+    onMigrateDownloads: () -> Unit,
     onImportDownloadedFiles: () -> Unit,
     onDownloadCountLimitChange: (Int) -> Unit,
     onDownloadSpeedLimitChange: (Int) -> Unit,
@@ -49,6 +52,24 @@ fun DownloadSettingsScreen(
             )
         }
 
+        if (state.isSafMode) {
+            item {
+                SettingInfoItem(
+                    title = stringResource(R.string.saf_mode_warning_title),
+                    summary = stringResource(R.string.saf_mode_warning),
+                    iconRes = R.drawable.baseline_error_outline_24,
+                )
+            }
+        }
+
+        item {
+            SettingNavigationItem(
+                title = stringResource(R.string.pref_migrate_downloads_title),
+                summary = stringResource(R.string.pref_migrate_downloads_summary),
+                iconRes = R.drawable.baseline_export_24,
+                onClick = onMigrateDownloads,
+            )
+        }
         item {
             SettingNavigationItem(
                 title = stringResource(R.string.pref_export_downloads_title),
@@ -115,11 +136,13 @@ private fun DownloadSettingsScreenPreview() {
                 downloadSpeedLimitSummary = "无限制",
                 downloadAutoGroup = true,
                 collapseDownloadedGroup = false,
+                isSafMode = true,
             ),
             maxDownloadCountLimit = 10,
             maxDownloadSpeedLimitIndex = 5,
             onOpenDownloadPath = {},
             onRestoreDefaultPath = {},
+            onMigrateDownloads = {},
             onImportDownloadedFiles = {},
             onDownloadCountLimitChange = {},
             onDownloadSpeedLimitChange = {},

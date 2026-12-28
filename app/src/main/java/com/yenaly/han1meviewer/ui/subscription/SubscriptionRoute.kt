@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.yenaly.han1meviewer.R
-import com.yenaly.han1meviewer.util.getHanimeSearchShareText
 import com.yenaly.han1meviewer.util.getHanimeShareText
 import com.yenaly.han1meviewer.ui.component.feedback.GlobalToasts
 import com.yenaly.han1meviewer.ui.component.feedback.UiEffectHost
@@ -26,10 +25,7 @@ fun SubscriptionRouteScreen(
         navigateBack = onBack,
         viewModel = viewModel,
         onClickArtist = { onNavigateToSearch(it) },
-        onLongClickArtist = { artistName ->
-            copyTextToClipboard(getHanimeSearchShareText(artistName))
-            GlobalToasts.show(copied, level = GlobalToasts.ToastLevel.INFO)
-        },
+        onToggleSpecialFollow = viewModel::toggleSpecialFollow,
         onClickVideosItem = onNavigateToVideo,
         onLongClickVideosItem = { videoCode, title ->
             copyTextToClipboard(getHanimeShareText(title, videoCode))

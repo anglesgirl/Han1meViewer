@@ -84,7 +84,7 @@ internal fun FrostedGlassBar(
 }
 
 /**
- * 顶栏小胶囊按钮（🥵关键帧 / 倍速 / Anime4K）。
+ * 顶栏小胶囊按钮（关键帧 / 倍速）。
  *
  * @param onClick 点击回调，携带按钮的 [androidx.compose.ui.layout.LayoutCoordinates]
  * （供气泡弹窗定位锚点）
@@ -317,6 +317,7 @@ internal fun PlayerBottomBar(
     qualityLabel: String,
     isFullscreen: Boolean,
     onSliderDragStateChange: (Boolean) -> Unit,
+    onSliderValueChange: (Float) -> Unit,
     onSeekToFraction: (Float) -> Unit,
     onSliderDragCancelled: () -> Unit,
     onToggleLooping: () -> Unit,
@@ -347,6 +348,7 @@ internal fun PlayerBottomBar(
                         onSliderDragStateChange(true)
                     }
                     dragValue = fraction
+                    onSliderValueChange(fraction)
                 },
                 // 以进度条结束回调携带的最终值为准 seek：点在当前位置时
                 // onValueChange 不触发，dragValue 是旧值，不能用它。

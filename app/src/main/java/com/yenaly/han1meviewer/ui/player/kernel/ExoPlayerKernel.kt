@@ -124,7 +124,7 @@ class ExoPlayerKernel(
     @Volatile
     private var pendingSurface: Surface? = null
 
-    /** surface 未就绪时被延迟的播放请求（对齐 MPV 内核的 pendingPath 模式）。 */
+    /** Surface 未就绪时暂存的媒体请求。 */
     @Volatile
     private var pendingPrepare: MediaRequest? = null
 
@@ -278,7 +278,7 @@ class ExoPlayerKernel(
         val listenerToKeep = listener
         if (surfaceToKeep == null) {
             // surface 未就绪：延迟到 setSurface 后再构建，避免无 surface 的
-            // 播放器以纯音频起播（对齐 MPV 的 pendingPath 模式）
+            // Surface 未就绪时先暂存媒体请求，待纹理可用后再初始化播放器。
             pendingPrepare = request
             released = false
             return

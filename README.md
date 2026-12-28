@@ -295,7 +295,7 @@ Telegram 群组：[https://t.me/Han1meViewer](https://t.me/Han1meViewer)
 
 `HanimeAnnouncementManagerWebUI` 目录包含两个文件：
 
-- `HanimeAnnouncementManager.html`：公告管理网页，用于增删改查公告、切换启用状态；
+- `HanimeAnnouncementManager.html`：单文件公告管理网页，用于增删改查公告、切换启用状态；
 - `PermitAdmin.py`：给 Firebase Auth 用户写入 `isAdmin` 自定义声明，用于控制谁能访问管理端。
 
 #### 前置条件
@@ -304,42 +304,58 @@ Telegram 群组：[https://t.me/Han1meViewer](https://t.me/Han1meViewer)
 - 项目中配置的 Firebase Realtime Database 地址必须可用；
 - `announcements` 节点下的公告数据结构需要和 `Announcement` 模型一致，至少包含 `title`、`content`、`isActive` 等字段；
 - 公告内容会按 `priority` 排序，只有 `isActive = true` 的公告才会显示；
-- 管理端需要启用 Firebase Authentication 和 Realtime Database；
-- 管理端需要准备 Firebase Web 配置参数和可登录的管理员邮箱、密码；
-- 若使用 `PermitAdmin.py`，还需要 Firebase Admin SDK 的 `serviceAccountKey.json`。
+- 管理端需要启用 Firebase Authentication（邮箱/密码登录方式）和 Realtime Database；
+- 管理端需要准备 Firebase Web 配置参数和一个可登录的管理员账号；
+- 如需使用 `isAdmin` 声明，还需要 Firebase Admin SDK 的 `serviceAccountKey.json`。
 
 #### 使用规则
 
 - 首页公告默认会展示为有效公告列表；
 - 用户关闭公告后，会记录 `last_dismiss_time`，24 小时内不会再次自动弹出；
 - 公告详情支持标题、内容、发布时间、图片和按钮文案；
-- 若公告配置了链接，内容中可直接展示可点击的 URL。
+- 若公告配置了链接，内容中可直接展示可点击的 URL；
+- `priority` 取 0–5 的整数，**数值越小越靠前**；同一优先级下更新较新的公告排在前面。
 
 #### 管理端使用步骤
 
-1. 在 `HanimeAnnouncementManager.html` 中填写 `firebaseConfig`；
-2. 在 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD` 中填入可登录 Firebase Auth 的管理员账号；
-3. 确保 Realtime Database 规则允许该管理员账号读写 `announcements` 节点；
-4. 如需批量授权管理员，先安装 `firebase-admin`，准备 `serviceAccountKey.json`，再运行 `PermitAdmin.py` 并填写目标用户 UID；
-5. 打开管理页后即可新增、编辑、启用、停用或删除公告。
+1. 在 `HanimeAnnouncementManager.html` 最顶部（`<head>` 内）填写 `firebaseConfig`（Web 配置本身可公开，**不要把管理员密码写进文件**）；
+2. 在 Firebase 控制台启用 **Authentication → Sign-in method → 邮箱/密码**，并在 Users 中创建管理员账号；
+3. 配置 Realtime Database 规则：App 端匿名读取公告，所以 `announcements` 的 `.read` 要保持可读；`.write` 只允许 `auth != null && auth.token.isAdmin === true`，**不要**使用 `.write: true` 或 `auth != null` 作为写权限（详见 [部署安全指南](docs/HanimeAnnouncementManagerWebUI/DEPLOY.md)）；
+4. 如需校验 `isAdmin` 管理员声明：安装 `firebase-admin`，准备 `serviceAccountKey.json`，在 `PermitAdmin.py` 中填写目标用户 UID 并运行；授权后重新登录管理端；
+5. 用浏览器打开管理页（可直接双击，或用任意静态服务器托管），在登录界面输入管理员邮箱与密码；
+6. 登录后即可查看概览、搜索/筛选/排序公告，新增、编辑、预览、启用、停用或删除公告，所有写操作会实时同步回管理列表。
+
+> 生产环境部署的完整核对清单（规则、HTTPS、响应头、额外访问控制与上线验收）见 [部署安全指南](docs/HanimeAnnouncementManagerWebUI/DEPLOY.md)。
+
+#### 管理端功能
+
+- 登录状态由 Firebase Auth 管理，刷新或重开页面仍保持登录；顶栏可随时退出账号；
+- 概览卡片显示全部 / 已启用 / 已停用 / 含图片的公告数量；
+- 支持按标题或正文搜索、按状态筛选、按优先级或更新时间排序；
+- 新增 / 编辑使用表单对话框：标题与正文必填，图片链接仅支持 `http(s)` 并提供实时预览，优先级校验 0–5 的整数，可选择是否启用；
+- 可选字段（图片、确认按钮、取消按钮）留空时不会写入节点，应用端按未配置处理；
+- 删除前弹窗确认；启停可直接在公告卡片上切换；有未保存修改时关闭编辑框会提示确认放弃；
+- 公告列表实时同步 Firebase 改动并显示连接状态；支持浅色 / 深色主题与手机端布局；
+- 写入失败（如权限不足、网络异常）会在表单或提示中给出原因，不会清空已输入内容。
 
 #### 公告字段说明
 
 | 字段 | 说明 |
 |:---:|:---|
-| `title` | 公告标题 |
-| `content` | 公告正文 |
-| `imageUrl` | 公告图片地址（可选） |
-| `positiveText` | 确认按钮文案（可选） |
-| `negativeText` | 取消按钮文案（可选） |
-| `priority` | 排序优先级 |
-| `timestamp` | 公告时间戳（秒） |
+| `title` | 公告标题（必填） |
+| `content` | 公告正文（必填） |
+| `imageUrl` | 公告图片地址（可选，仅 http/https） |
+| `positiveText` | 确认按钮文案（可选；留空时应用内使用默认按钮文案） |
+| `negativeText` | 取消按钮文案（可选；留空时应用内不显示取消按钮） |
+| `priority` | 排序优先级，0–5 整数，越小越靠前 |
+| `timestamp` | 公告最后更新时间戳（秒，保存时自动写入） |
 | `isActive` | 是否启用 |
 
 #### 维护建议
 
-- 新公告建议先在 WebUI 中预览，再切换为 `isActive = true`；
-- 过期或不再需要显示的公告应直接下线，而不是删除，以便回溯；
-- 重要公告优先级数值应更高或更低需与 WebUI 约定保持一致，避免排序混乱。
+- 新公告建议先在管理页点击「预览」确认展示效果，再启用（`isActive = true`）；
+- 过期或不再需要显示的公告应优先「停用」，而不是直接删除，以便回溯；
+- 不要再把管理员邮箱或密码写回 `HanimeAnnouncementManager.html`，管理页只保存可公开的 Web 配置；
+- 权限的最终约束在 Realtime Database 规则，`isAdmin` 声明与页面提示只作辅助。
 
 </details>

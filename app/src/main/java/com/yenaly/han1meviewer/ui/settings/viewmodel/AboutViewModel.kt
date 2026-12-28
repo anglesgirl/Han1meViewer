@@ -1,6 +1,7 @@
 package com.yenaly.han1meviewer.ui.settings.viewmodel
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yenaly.han1meviewer.logic.crash.CrashHistory
@@ -18,6 +19,8 @@ import javax.inject.Inject
  * 「设置 → 关于 → 关于」页的数据：目前只有最近崩溃。
  * 读取要走 binder（系统退出记录）和文件，所以放到 IO 线程。
  */
+private const val TAG = "AboutViewModel"
+
 @HiltViewModel
 class AboutViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -41,7 +44,13 @@ class AboutViewModel @Inject constructor(
 
     fun clearCrashHistory() {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { CrashHistory.clear(context) }
+            runCatching { CrashHistory.clear(context) }.onFailure {
+                Log.e(
+                    TAG,
+                    "CrashHistory 清除失败！",
+                    it
+                )
+            }
             _crashHistory.value = runCatching { CrashHistory.load(context) }
                 .getOrElse { emptyList() }
                 .take(CrashHistory.MAX_DISPLAY)

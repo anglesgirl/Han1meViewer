@@ -574,11 +574,9 @@ private fun AboutHeaderCard(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_launcher_new),
+                painter = painterResource(R.drawable.ic_launcher_preview_new),
                 contentDescription = null,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape),
+                modifier = Modifier.size(72.dp),
             )
             Spacer(modifier = Modifier.width(16.dp))
             Column(

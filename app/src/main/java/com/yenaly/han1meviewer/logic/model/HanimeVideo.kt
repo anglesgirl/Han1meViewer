@@ -130,6 +130,31 @@ data class HanimeVideo(
     data class Playlist(
         val playlistName: String?,
         val video: List<HanimeInfo>,
+    ) {
+        // 站點偶爾返回重複影片，列表和自動續播都以去重後的順序為準。
+        fun inPlaybackOrder(reverse: Boolean): Playlist {
+            val unique = video.distinctBy(HanimeInfo::videoCode)
+            return copy(video = if (reverse) unique.asReversed() else unique)
+        }
+    }
+
+    /**
+     * 影片的一個版本。
+     *
+     * [videoUrls] 為該版本的清晰度 → 連結映射，結構與 [HanimeVideo.videoUrls] 完全一致，
+     * 切換版本時把它整體賦給 [HanimeVideo.videoUrls]，播放器據此換源即可，
+     * 下載也隨之取得當前版本的連結。
+     *
+     * @property key 版本唯一標識（站點 `data-var-key`，主版本為 `main`）
+     * @property title 版本名稱，如「通常版」「全裸版」
+     * @property durationText 該版本時長文字（如 `06:15`），站點未提供時為 null
+     */
+    @Serializable
+    data class Version(
+        val key: String,
+        val title: String,
+        val durationText: String?,
+        val videoUrls: ResolutionLinkMap,
     )
 
     /**

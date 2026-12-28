@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AssistChip
@@ -26,9 +27,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import com.yenaly.han1meviewer.ui.component.preview.fakeTagList2
 import kotlin.math.roundToInt
@@ -37,13 +41,14 @@ import kotlin.random.Random
 /**
  * 标签组组件。
  *
- * 支持流式排列、点击回调，以及可选的“超过两行折叠/展开”模式。
+ * 支持流式排列、点击回调、可选的移除入口，以及“超过两行折叠/展开”模式。
  */
 @Composable
 fun TagChipGroup(
     tags: List<String>,
     modifier: Modifier = Modifier,
     onTagClick: ((String) -> Unit)? = null,
+    onTagRemove: ((String) -> Unit)? = null,
     collapsible: Boolean = false,
     collapsedMaxLines: Int = 2,
     headerTitle: String? = null,
@@ -91,7 +96,8 @@ fun TagChipGroup(
             tags.forEach { tag ->
                 TagChip(
                     tag = tag,
-                    onTagClick = onTagClick,
+                    onTagClick = onTagRemove ?: onTagClick,
+                    showRemove = onTagRemove != null,
                     colors = tagColors[tag] ?: AssistChipDefaults.assistChipColors(),
                 )
             }
@@ -274,11 +280,23 @@ private enum class TagChipSlot {
 private fun TagChip(
     tag: String,
     onTagClick: ((String) -> Unit)?,
+    showRemove: Boolean,
     colors: ChipColors,
 ) {
     AssistChip(
         onClick = { onTagClick?.invoke(tag) ?: Unit },
         label = { Text(tag) },
+        trailingIcon = if (showRemove) {
+            {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_close_24),
+                    contentDescription = stringResource(R.string.keyword_filter_remove, tag),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            null
+        },
         colors = colors,
     )
 }
@@ -308,7 +326,7 @@ private fun rememberTagChipColors(tags: List<String>): Map<String, ChipColors> {
     }
     // assistChipColors 是 @Composable 工厂，无法整体 remember；
     // ChipColors 为轻量数据类，逐次创建开销可忽略。
-    return assignedPalette.mapValues { (_, pair) ->
+    return assignedPalette.mapValues { [_, pair] ->
         AssistChipDefaults.assistChipColors(
             containerColor = pair.first,
             labelColor = pair.second,

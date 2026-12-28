@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +93,7 @@ fun CheckInDialog(
     onEasterEgg: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val resources = LocalResources.current
     var existingRecords by remember { mutableStateOf<List<CheckInRecordEntity>>(emptyList()) }
     var watchHistory by remember { mutableStateOf<List<WatchHistoryEntity>>(emptyList()) }
     var coverUrlMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -181,8 +184,7 @@ fun CheckInDialog(
                 if (canAddMore) {
                     val eggSex = stringResource(R.string.egg_three)
                     val eggNine = stringResource(R.string.egg_four)
-                    val eggGod = stringResource(R.string.egg_god, 6)
-                    val eggRoundTemplate = stringResource(R.string.egg_round)
+                    val eggGod = pluralStringResource(R.plurals.egg_god, 6, 6)
                     AddCheckInForm(
                         watchHistory = watchHistory,
                         onNavigateToVideo = onNavigateToVideo,
@@ -194,8 +196,10 @@ fun CheckInDialog(
                                     newCount + 1 == 4 -> onEasterEgg(eggNine)
                                     newCount + 1 == 6 -> onEasterEgg(eggGod)
                                     newCount + 1 % 10 == 0 -> onEasterEgg(
-                                        eggRoundTemplate.format(
-                                            newCount
+                                        resources.getQuantityString(
+                                            R.plurals.egg_round,
+                                            newCount,
+                                            newCount,
                                         )
                                     )
                                 }

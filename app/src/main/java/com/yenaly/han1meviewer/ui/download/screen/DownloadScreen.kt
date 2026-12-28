@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -404,7 +405,7 @@ fun DownloadScreen(
         ConfirmDialog(
             visible = true,
             title = stringResource(R.string.move_group),
-            message = stringResource(R.string.confirm_move_videos,videos.size,groupName),
+            message = pluralStringResource(R.plurals.confirm_move_videos, videos.size, videos.size, groupName),
             confirmText = stringResource(R.string.confirm),
             dismissText = stringResource(R.string.cancel),
             onConfirm = {

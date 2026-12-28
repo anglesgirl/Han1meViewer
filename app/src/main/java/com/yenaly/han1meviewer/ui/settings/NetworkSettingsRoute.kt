@@ -60,6 +60,7 @@ private sealed interface NetworkDialog {
     data object CustomMirrorValidation : NetworkDialog
     data object CustomMirrorWarning : NetworkDialog
     data object DohConflict : NetworkDialog
+    data object Socks5Warning : NetworkDialog
     data object ApplyDeepLinks : NetworkDialog
 }
 
@@ -230,6 +231,9 @@ fun NetworkSettingsRouteScreen() {
                 GlobalToasts.show(invalidIpOrPort, level = GlobalToasts.ToastLevel.WARNING)
                 return@NetworkSettingsScreen
             }
+            if (type == HProxySelector.TYPE_SOCKS) {
+                dialog = NetworkDialog.Socks5Warning
+            }
             viewModel.applyProxy(type, ip, port)
         },
         onOpenApplyDeepLinks = { dialog = NetworkDialog.ApplyDeepLinks },
@@ -331,6 +335,15 @@ fun NetworkSettingsRouteScreen() {
         },
         onDismiss = { dialog = null },
     )
+
+    if (dialog is NetworkDialog.Socks5Warning) {
+        InfoDialog(
+            visible = true,
+            title = stringResource(R.string.warning),
+            message = stringResource(R.string.mpv_socks5_warning),
+            onConfirm = { dialog = null },
+        )
+    }
 
     if (dialog is NetworkDialog.ApplyDeepLinks) {
         ConfirmDialog(

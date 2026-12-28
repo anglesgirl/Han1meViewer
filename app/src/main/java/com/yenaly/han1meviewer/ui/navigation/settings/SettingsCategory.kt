@@ -30,6 +30,13 @@ enum class SettingsCategory(
         iconRes = R.drawable.ic_baseline_play_circle_outline_24,
         screenClassName = "PlaybackSettingsScreen",
     ),
+    ContentFilter(
+        key = "content_filter",
+        titleRes = R.string.settings_category_content_filter,
+        descriptionRes = R.string.settings_category_content_filter_desc,
+        iconRes = R.drawable.baseline_prohibit_24,
+        screenClassName = "ContentFilterSettingsScreen",
+    ),
     Network(
         key = "network",
         titleRes = R.string.settings_category_network,

@@ -477,8 +477,7 @@ class HanimePlayerController(
         playWhenReady = true
         requestAudioFocus()
         if (_uiState.value.state == PlayerState.COMPLETED) {
-            // fork 无 MPV（已移除），只有 ExoPlayer：播完 seek 回 0 即可重播，
-            // 不需要上游那个 MPV 播完需 reprepare 的分支（KernelType 已删）。
+            // ExoPlayer 播完后 seek 回 0 即可重播。
             kernel.seekTo(0L)
         }
         kernel.start()
@@ -567,7 +566,7 @@ class HanimePlayerController(
     }
 
     /**
-     * Surface 尺寸变化（MPV 内核需要同步 `android-surface-size`）。
+     * Surface 尺寸变化时同步到当前内核。
      */
     fun onSurfaceSizeChanged(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
@@ -633,7 +632,7 @@ class HanimePlayerController(
             }
             withContext(Dispatchers.Main) {
                 // 仍处于预加载暂停态才预定位；onPrepared 可能触发两次
-                // （mpv 的 FILE_LOADED 与暂停态 RESTART 各一次），防重入
+                // 内核状态回调可能重复触发，防重入
                 if (preloadedUrl != null && _uiState.value.state == PlayerState.IDLE &&
                     !hasRestoredProgress
                 ) {
@@ -719,7 +718,7 @@ class HanimePlayerController(
         }
         if (_uiState.value.state == PlayerState.IDLE) {
             // IDLE 下只可能有预加载在跑，其失败静默放弃，用户点播放时走正常起播。
-            // 按状态而非 preloadedUrl 判定以保证幂等：换源时旧内核（mpv 为进程级单例）
+            // 按状态而非 preloadedUrl 判定以保证幂等：换源时旧内核的异步事件
             // 迟到的伪 END_FILE 可能连续送达，第一条已清空 preloadedUrl，若只认它
             // 第二条就会误落成 ERROR 态。
             Log.w(TAG, "preload failed, ignore: $error")

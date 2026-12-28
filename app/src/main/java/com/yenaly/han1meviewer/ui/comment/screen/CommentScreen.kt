@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -48,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
@@ -77,8 +78,11 @@ import com.yenaly.han1meviewer.util.text.safeSortedBy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentScreen(
     modifier: Modifier = Modifier,
@@ -101,6 +105,10 @@ fun CommentScreen(
     initialFirstVisibleItemScrollOffset: Int = 0,
     onCommentScrollChange: (Int, Int) -> Unit = { _, _ -> },
     headerScrollConnection: NestedScrollConnection? = null,
+    focusedCommentId: String? = null,
+    consumeFocusAfterScroll: Boolean = true,
+    onFocusConsumed: () -> Unit = {},
+    onFocusTargetMissing: () -> Unit = {},
 ) {
     val state by commentStateFlow.collectAsStateWithLifecycle()
     val comments = state.dataOrNull?.items?.videoComment.orEmpty()
@@ -124,22 +132,62 @@ fun CommentScreen(
     val loginFirstText = stringResource(R.string.login_first)
     val commentTooShortText = stringResource(R.string.comment_too_short)
 
-    val sortedComments = remember(comments, sortType) {
+    val contentFilter = rememberContentFilter()
+    val allSortedComments = remember(comments, sortType) {
         sortComments(comments, sortType)
     }
+    val blockedCommentCount = remember(allSortedComments, contentFilter) {
+        allSortedComments.count { contentFilter.matchesComment(it.content) }
+    }
+    val sortedComments = remember(allSortedComments, contentFilter) {
+        if (contentFilter.hideBlocked) {
+            allSortedComments.filterNot { contentFilter.matchesComment(it.content) }
+        } else {
+            allSortedComments
+        }
+    }
     val showCommentFab by rememberCommentFabVisibility(listState)
+    val hasListHeader = allSortedComments.size >= 3 || blockedCommentCount > 0
+    var highlightedCommentId by remember { mutableStateOf<String?>(null) }
+    // 先暂存定位目标：回复跳转会在子回复高亮后清掉外部 focus，但父评论的滚动动画不能因此被取消。
+    var pendingFocusId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(focusedCommentId) {
+        if (!focusedCommentId.isNullOrBlank()) pendingFocusId = focusedCommentId
+    }
+
+    LaunchedEffect(pendingFocusId, sortedComments) {
+        val targetId = pendingFocusId ?: return@LaunchedEffect
+        val targetIndex = sortedComments.indexOfFirst { it.matchesCommentId(targetId) }
+        if (targetIndex < 0) {
+            pendingFocusId = null
+            onFocusTargetMissing()
+            return@LaunchedEffect
+        }
+        listState.animateScrollToItem(targetIndex + if (hasListHeader) 1 else 0)
+        highlightedCommentId = targetId
+        pendingFocusId = null
+        if (consumeFocusAfterScroll) onFocusConsumed()
+    }
+
+    LaunchedEffect(highlightedCommentId) {
+        val targetId = highlightedCommentId ?: return@LaunchedEffect
+        delay(2_500.milliseconds)
+        if (highlightedCommentId == targetId) highlightedCommentId = null
+    }
 
     // 分批加载：滚动接近列表底部时自动拉取下一批评论。
     // 状态里带上 totalItemsCount：append 新一批后若仍接近底部（比如快速 fling 到底
     // 或列表本就滚不动），nearEnd 恒为 true 时布尔快照不会再次发射，
     // 需要靠条目数变化再次触发（对齐网站 JS append 后的续拉检查）。
-    LaunchedEffect(canLoadMore, listState) {
+    LaunchedEffect(canLoadMore, listState, comments.size) {
         if (!canLoadMore) return@LaunchedEffect
         snapshotFlow {
             val info = listState.layoutInfo
             NearEndState(
                 nearEnd = info.totalItemsCount > 0 &&
-                        (info.visibleItemsInfo.lastOrNull()?.index ?: -1) >= info.totalItemsCount - 4,
+                        (info.visibleItemsInfo.lastOrNull()?.index
+                            ?: -1) >= info.totalItemsCount - 4,
                 totalItemsCount = info.totalItemsCount,
             )
         }.distinctUntilChanged().collect { state ->
@@ -150,7 +198,7 @@ fun CommentScreen(
     LaunchedEffect(listState) {
         snapshotFlow {
             listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.collect { (index, offset) ->
+        }.collect { [index, offset] ->
             onCommentScrollChange(index, offset)
         }
     }
@@ -250,17 +298,17 @@ fun CommentScreen(
                 // 剩余的下拉距离再交给刷新。
                 @Composable
                 fun BoxScope.ListBody() {
-                    val loadError = state is PageState.Error && sortedComments.isEmpty()
+                    val loadError = state is PageState.Error && comments.isEmpty()
                     PageContent(
                         modifier = if (headerScrollConnection != null) {
                             Modifier
                                 .fillMaxSize()
                                 .nestedScroll(headerScrollConnection)
-                                .forwardPlaceholderScroll(sortedComments.isEmpty())
+                                .forwardPlaceholderScroll(comments.isEmpty())
                         } else Modifier,
-                        isLoading = state is PageState.Loading && sortedComments.isEmpty(),
+                        isLoading = state is PageState.Loading && comments.isEmpty(),
                         isError = loadError,
-                        isEmpty = sortedComments.isEmpty(),
+                        isEmpty = comments.isEmpty(),
                         errorMessage = (state as? PageState.Error)?.throwable?.message ?: "",
                         onRetry = onRefresh,
                         error = {
@@ -287,16 +335,34 @@ fun CommentScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (sortedComments.size >= 3) {
+                            if (hasListHeader) {
                                 item {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 4.dp, vertical = 2.dp),
-                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        FilledTonalButton(onClick = { sortSheetVisible = true }) {
-                                            Text(sortText(sortType))
+                                        if (blockedCommentCount > 0) {
+                                            Text(
+                                                text = pluralStringResource(
+                                                    R.plurals.keyword_blocked_comments_count,
+                                                    blockedCommentCount,
+                                                    blockedCommentCount,
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        } else {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                        if (allSortedComments.size >= 3) {
+                                            FilledTonalButton(onClick = {
+                                                sortSheetVisible = true
+                                            }) {
+                                                Text(sortText(sortType))
+                                            }
                                         }
                                     }
                                 }
@@ -305,30 +371,44 @@ fun CommentScreen(
                             items(sortedComments, key = { it.stableKey }) { comment ->
                                 VideoCommentCard(
                                     comment = comment,
+                                    isKeywordBlocked = contentFilter.matchesComment(comment.content),
+                                    isHighlighted = comment.matchesCommentId(highlightedCommentId),
                                     onReply = {
                                         if (!isAlreadyLogin) {
-                                            GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                            GlobalToasts.show(
+                                                loginFirstText,
+                                                level = GlobalToasts.ToastLevel.WARNING
+                                            )
                                         } else {
                                             replyingComment = comment
                                         }
                                     },
                                     onThumbUp = {
                                         if (!isAlreadyLogin) {
-                                            GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                            GlobalToasts.show(
+                                                loginFirstText,
+                                                level = GlobalToasts.ToastLevel.WARNING
+                                            )
                                         } else {
                                             onThumbUp(comment)
                                         }
                                     },
                                     onThumbDown = {
                                         if (!isAlreadyLogin) {
-                                            GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                            GlobalToasts.show(
+                                                loginFirstText,
+                                                level = GlobalToasts.ToastLevel.WARNING
+                                            )
                                         } else {
                                             onThumbDown(comment)
                                         }
                                     },
                                     onReport = {
                                         if (!isAlreadyLogin) {
-                                            GlobalToasts.show(loginFirstText, level = GlobalToasts.ToastLevel.WARNING)
+                                            GlobalToasts.show(
+                                                loginFirstText,
+                                                level = GlobalToasts.ToastLevel.WARNING
+                                            )
                                         } else {
                                             reportComment = comment
                                         }
@@ -367,7 +447,10 @@ fun CommentScreen(
                         onSend = {
                             val text = replyText.text.trim()
                             if (text.length < 5) {
-                                GlobalToasts.show(commentTooShortText, level = GlobalToasts.ToastLevel.WARNING)
+                                GlobalToasts.show(
+                                    commentTooShortText,
+                                    level = GlobalToasts.ToastLevel.WARNING
+                                )
                             } else {
                                 replyingComment?.let { onReply(it, replyText.text) }
                                 replyingComment = null
@@ -383,7 +466,10 @@ fun CommentScreen(
                         onSend = {
                             val text = composeText.text.trim()
                             if (text.length < 5) {
-                                GlobalToasts.show(commentTooShortText, level = GlobalToasts.ToastLevel.WARNING)
+                                GlobalToasts.show(
+                                    commentTooShortText,
+                                    level = GlobalToasts.ToastLevel.WARNING
+                                )
                             } else {
                                 onComposeComment(text)
                                 commentBarVisible = false
@@ -453,7 +539,14 @@ private fun rememberCommentFabVisibility(listState: LazyListState): State<Boolea
 private fun CommentScreenPreview() {
     CommentScreen(
         commentStateFlow = MutableStateFlow(
-            PageState.Success(PagedList(VideoComments(fakeCommentList.toMutableList(), hasMoreComments = false), hasMore = false))
+            PageState.Success(
+                PagedList(
+                    VideoComments(
+                        fakeCommentList.toMutableList(),
+                        hasMoreComments = false
+                    ), hasMore = false
+                )
+            )
         ),
         currentSortType = MutableStateFlow(CommentSortType.LATEST),
         reportReasons = listOf(
@@ -484,7 +577,14 @@ private fun CommentScreenPreview() {
 private fun CommentScreenEmptyPreview() {
     CommentScreen(
         commentStateFlow = MutableStateFlow(
-            PageState.Success(PagedList(VideoComments(fakeCommentList.toMutableList(), hasMoreComments = false), hasMore = false))
+            PageState.Success(
+                PagedList(
+                    VideoComments(
+                        fakeCommentList.toMutableList(),
+                        hasMoreComments = false
+                    ), hasMore = false
+                )
+            )
         ),
         currentSortType = MutableStateFlow(CommentSortType.LATEST),
         reportReasons = emptyList(),

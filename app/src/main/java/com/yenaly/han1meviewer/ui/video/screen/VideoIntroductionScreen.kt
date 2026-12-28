@@ -63,6 +63,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +91,7 @@ import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.logic.entity.CheckInRecordEntity
 import com.yenaly.han1meviewer.logic.entity.CheckInType
 import com.yenaly.han1meviewer.logic.entity.download.DownloadGroupEntity
+import com.yenaly.han1meviewer.logic.filter.applyKeywordDisplayFilter
 import com.yenaly.han1meviewer.logic.model.HanimeInfo
 import com.yenaly.han1meviewer.logic.model.HanimeResolution
 import com.yenaly.han1meviewer.logic.model.HanimeVideo
@@ -103,6 +106,7 @@ import com.yenaly.han1meviewer.ui.component.dialog.PermissionSettingsDialog
 import com.yenaly.han1meviewer.ui.component.dialog.TextInputDialog
 import com.yenaly.han1meviewer.ui.component.dialog.TextInputField
 import com.yenaly.han1meviewer.ui.component.dialog.TripleButtonDialog
+import com.yenaly.han1meviewer.ui.component.filter.rememberContentFilter
 import com.yenaly.han1meviewer.ui.component.layout.BottomSheetHandler
 import com.yenaly.han1meviewer.ui.component.list.forwardPlaceholderScroll
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
@@ -206,10 +210,12 @@ fun VideoIntroductionScreen(
     groupNameFromSeriesName: Boolean = false,
     groupNameTraditional: Boolean = false,
     autoPlayNext: Boolean = false,
+    reverseSeriesOrder: Boolean = false,
     onDownloadAutoGroupChange: (Boolean) -> Unit = {},
     onGroupNameFromSeriesNameChange: (Boolean) -> Unit = {},
     onGroupNameTraditionalChange: (Boolean) -> Unit = {},
     onAutoPlayNextChange: (Boolean) -> Unit = {},
+    onReverseSeriesOrderChange: (Boolean) -> Unit = {},
 ) {
     val maxScreenWidth = LocalWindowInfo.current.containerSize.width.dp
     val currentVideo = video ?: (state as? PageState.Success)?.info
@@ -260,10 +266,12 @@ fun VideoIntroductionScreen(
                 groupNameFromSeriesName = groupNameFromSeriesName,
                 groupNameTraditional = groupNameTraditional,
                 autoPlayNext = autoPlayNext,
+                reverseSeriesOrder = reverseSeriesOrder,
                 onDownloadAutoGroupChange = onDownloadAutoGroupChange,
                 onGroupNameFromSeriesNameChange = onGroupNameFromSeriesNameChange,
                 onGroupNameTraditionalChange = onGroupNameTraditionalChange,
                 onAutoPlayNextChange = onAutoPlayNextChange,
+                onReverseSeriesOrderChange = onReverseSeriesOrderChange,
             )
 
             state is PageState.Error -> ErrorContent(
@@ -324,10 +332,12 @@ private fun VideoIntroductionContent(
     groupNameFromSeriesName: Boolean,
     groupNameTraditional: Boolean,
     autoPlayNext: Boolean,
+    reverseSeriesOrder: Boolean,
     onDownloadAutoGroupChange: (Boolean) -> Unit,
     onGroupNameFromSeriesNameChange: (Boolean) -> Unit,
     onGroupNameTraditionalChange: (Boolean) -> Unit,
     onAutoPlayNextChange: (Boolean) -> Unit,
+    onReverseSeriesOrderChange: (Boolean) -> Unit,
 ) {
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState(
@@ -382,11 +392,16 @@ private fun VideoIntroductionContent(
         },
     )
 
-    if (dialog == IntroDialog.PlaylistSheet && video.playlist != null) {
+    val playlist = remember(video.playlist, reverseSeriesOrder) {
+        video.playlist?.inPlaybackOrder(reverseSeriesOrder)
+    }
+    if (dialog == IntroDialog.PlaylistSheet && playlist != null) {
         PlaylistBottomSheet(
-            playlist = video.playlist,
-            initialAutoPlayNext = autoPlayNext,
-            writeAutoPlayNext = onAutoPlayNextChange,
+            playlist = playlist,
+            autoPlayNext = autoPlayNext,
+            onAutoPlayNextChange = onAutoPlayNextChange,
+            reverseSeriesOrder = reverseSeriesOrder,
+            onReverseSeriesOrderChange = onReverseSeriesOrderChange,
             onDismiss = { dialog = null },
             onOpenVideo = {
                 dialog = null
@@ -420,7 +435,7 @@ private fun VideoIntroductionContent(
     LaunchedEffect(listState) {
         snapshotFlow {
             listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.distinctUntilChanged().collect { (index, offset) ->
+        }.distinctUntilChanged().collect { [index, offset] ->
             onIntroductionScrollChange(index, offset)
         }
     }
@@ -493,10 +508,10 @@ private fun VideoIntroductionContent(
             }
         }
 
-        if (!fromDownload && video.playlist != null && video.playlist.video.isNotEmpty()) {
+        if (!fromDownload && playlist != null && playlist.video.isNotEmpty()) {
             item(key = "playlist") {
                 PlaylistSection(
-                    playlist = video.playlist,
+                    playlist = playlist,
                     initialIndex = playlistInitialIndex,
                     onOpenVideo = onOpenVideo,
                     onShowAllPlaylist = if (onShowAllPlaylist != null) {
@@ -534,7 +549,7 @@ private fun DownloadQualityDialog(
         message = null,
         confirmText = null,
         dismissText = stringResource(R.string.cancel),
-        onConfirm = {  },
+        onConfirm = { },
         onDismiss = { onDismiss() },
         cancelable = true,
         content = {
@@ -729,7 +744,7 @@ private fun DownloadConfirmDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-    
+
                                 existingGroup != null -> DownloadGroupTargetHint(
                                     icon = Icons.Outlined.FolderOpen,
                                     text = stringResource(
@@ -738,7 +753,7 @@ private fun DownloadConfirmDialog(
                                     ),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
-    
+
                                 else -> DownloadGroupTargetHint(
                                     icon = Icons.Outlined.CreateNewFolder,
                                     text = stringResource(
@@ -888,7 +903,7 @@ private fun <T> DownloadGroupOptionRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (text, value) ->
+            options.forEach { [text, value] ->
                 FilterChip(
                     selected = selected == value,
                     onClick = { onSelect(value) },
@@ -992,21 +1007,19 @@ private fun MyListDialog(
 @Composable
 private fun PlaylistBottomSheet(
     playlist: HanimeVideo.Playlist,
-    initialAutoPlayNext: Boolean,
-    writeAutoPlayNext: (Boolean) -> Unit,
+    autoPlayNext: Boolean,
+    onAutoPlayNextChange: (Boolean) -> Unit,
+    reverseSeriesOrder: Boolean,
+    onReverseSeriesOrderChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onOpenVideo: (HanimeInfo) -> Unit,
 ) {
-    // 服务器合集数据偶发包含重复 videoCode 条目（首页 CategoryRow 已遭遇过同类问题），
-    // 本列表以 videoCode 为 LazyColumn key，重复条目会抛
-    // IllegalArgumentException: Key "xxx" was already used，先按 videoCode 去重。
-    val uniquePlaylistVideos = remember(playlist) {
+    val playlistVideos = remember(playlist.video) {
         playlist.video.distinctBy { it.videoCode }
     }
-    val playingIndex = remember(uniquePlaylistVideos) {
-        uniquePlaylistVideos.indexOfFirst { it.isPlaying }.coerceAtLeast(0)
+    val playingIndex = remember(playlistVideos) {
+        playlistVideos.indexOfFirst { it.isPlaying }.coerceAtLeast(0)
     }
-    var autoPlayNext by remember { mutableStateOf(initialAutoPlayNext) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1017,71 +1030,58 @@ private fun PlaylistBottomSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.series_video),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.blank_brackets, playlist.video.size),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    playlist.playlistName?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.auto_play_next),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = stringResource(R.string.series_video),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.blank_brackets, playlist.video.size),
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    PawSwitch(
+                }
+
+                playlist.playlistName?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    PlaylistSwitch(
+                        label = stringResource(R.string.reverse_series_order),
+                        checked = reverseSeriesOrder,
+                        onCheckedChange = onReverseSeriesOrderChange,
+                    )
+                    PlaylistSwitch(
+                        label = stringResource(R.string.auto_play_next),
                         checked = autoPlayNext,
-                        onCheckedChange = { checked ->
-                            autoPlayNext = checked
-                            writeAutoPlayNext(checked)
-                        },
+                        onCheckedChange = onAutoPlayNextChange,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val listState = remember(playlist, playingIndex) {
+            val listState = remember(playlistVideos, playingIndex) {
                 LazyListState(firstVisibleItemIndex = playingIndex)
-            }
-            LaunchedEffect(playingIndex) {
-                listState.scrollToItem(playingIndex)
             }
 
             LazyColumn(
@@ -1090,7 +1090,7 @@ private fun PlaylistBottomSheet(
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(uniquePlaylistVideos, key = { it.videoCode }) { item ->
+                items(playlistVideos, key = { it.videoCode }) { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1587,6 +1587,28 @@ private fun TagsSection(
 }
 
 @Composable
+private fun PlaylistSwitch(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .minimumInteractiveComponentSize(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PawSwitch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
 private fun PlaylistSection(
     playlist: HanimeVideo.Playlist,
     initialIndex: Int?,
@@ -1594,8 +1616,10 @@ private fun PlaylistSection(
     onShowAllPlaylist: (() -> Unit)?,
     onPlaylistScrollChange: (Int) -> Unit,
 ) {
-    val (_, itemsToShow) = rememberCardResponsiveWidth()
-    val videos = remember(playlist.video) { playlist.video.distinctBy(HanimeInfo::videoCode) }
+    val [_, itemsToShow] = rememberCardResponsiveWidth()
+    val videos = remember(playlist.video) {
+        playlist.video.distinctBy(HanimeInfo::videoCode)
+    }
     val playingIndex = videos.indexOfFirst { it.isPlaying }
     val visibleItemCount = itemsToShow.toInt().coerceAtLeast(1)
     val centeredInitialIndex = if (playingIndex >= 0) {
@@ -1622,7 +1646,7 @@ private fun PlaylistSection(
             actionText = if (onShowAllPlaylist != null) stringResource(R.string.more) else null,
             onActionClick = onShowAllPlaylist,
         )
-        val (cardWidth, _) = rememberCardResponsiveWidth()
+        val [cardWidth, _] = rememberCardResponsiveWidth()
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1647,13 +1671,18 @@ internal fun RelatedVideosSection(
     videos: List<HanimeInfo>,
     onOpenVideo: (HanimeInfo) -> Unit,
 ) {
+    val contentFilter = rememberContentFilter()
+    val visibleVideos = remember(videos, contentFilter) {
+        videos.applyKeywordDisplayFilter(contentFilter)
+    }
+    if (visibleVideos.isEmpty()) return
     Column(
         verticalArrangement = Arrangement.spacedBy(SpacingNormal),
     ) {
         SectionHeader(title = stringResource(R.string.related_video))
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isNormal = videos.firstOrNull()?.itemType == HanimeInfo.NORMAL
+            val isNormal = visibleVideos.firstOrNull()?.itemType == HanimeInfo.NORMAL
             val minCardWidth =
                 if (isNormal) VideoNormalCardMinWidth else VideoSimplifiedCardMinWidth
             val spacing = SpacingNormal
@@ -1665,11 +1694,12 @@ internal fun RelatedVideosSection(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing)
             ) {
-                videos.forEach { item ->
+                visibleVideos.forEach { item ->
                     VideoCardItem(
                         modifier = Modifier.width(itemWidth),
                         videoItem = item,
                         isHorizontalCard = item.itemType == HanimeInfo.NORMAL,
+                        isKeywordBlocked = contentFilter.matchesTitle(item.title),
                         onClickVideosItem = { onOpenVideo(item) },
                         onLongClickVideosItem = { _, _ -> },
                     )

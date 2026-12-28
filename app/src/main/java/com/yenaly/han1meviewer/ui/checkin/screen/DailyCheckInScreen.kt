@@ -21,6 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -240,10 +241,12 @@ fun DailyCheckInScreen(
         visible = suckBackDialogDate != null,
         title = stringResource(R.string.suck_back_title),
         message = suckBackDialogDate?.let {
-            stringResource(
-                R.string.suck_back_message,
+            val count = uiState.records[it] ?: 0
+            pluralStringResource(
+                R.plurals.suck_back_message,
+                count,
                 it.format(DateTimeFormatter.ofPattern("MM月dd日")),
-                uiState.records[it] ?: 0
+                count,
             )
         } ?: "",
         confirmText = stringResource(R.string.suck_back_confirm),

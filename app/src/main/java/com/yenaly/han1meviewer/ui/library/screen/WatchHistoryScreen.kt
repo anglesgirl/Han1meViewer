@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -352,7 +353,7 @@ private fun WatchHistoryScreen(
             title = stringResource(R.string.watch_history),
             subtitle = {
                 Text(
-                    text = stringResource(R.string.watch_history_total_count, histories.size),
+                    text = pluralStringResource(R.plurals.watch_history_total_count, histories.size, histories.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -537,7 +538,7 @@ private fun OnlineWatchHistoryGrid(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                text = stringResource(R.string.watch_history_total_count, items.size),
+                text = pluralStringResource(R.plurals.watch_history_total_count, items.size, items.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),

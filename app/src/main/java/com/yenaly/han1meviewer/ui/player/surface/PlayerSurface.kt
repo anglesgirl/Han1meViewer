@@ -4,12 +4,22 @@ import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yenaly.han1meviewer.ui.player.HanimePlayerController
+import kotlin.math.roundToInt
 
 /**
  * 可移动的视频渲染 Surface。
@@ -24,7 +34,7 @@ import com.yenaly.han1meviewer.ui.player.HanimePlayerController
  * - 跨容器移动时系统会回调 `onSurfaceTextureAvailable` 提供新纹理，
  *   此时把旧纹理 `setSurfaceTexture` 塞回去，渲染管线无缝衔接。
  *
- * @param controller 播放器控制器，负责把纹理挂载到内核
+ * @param controller 播放器控制器，负责把纹理挂载到内核并同步尺寸
  */
 @Composable
 fun rememberMovablePlayerSurface(
@@ -78,8 +88,39 @@ fun rememberMovablePlayerSurface(
                             }
                         }
                     },
-                    modifier = Modifier,
+                    modifier = Modifier.textureRenderTarget(controller, maxRenderSize),
                 )
+            }
+        }
+    }
+}
+
+/** 使用固定渲染画布，Compose 按显示尺寸缩放并裁剪画布内居中的视频。 */
+@Composable
+private fun Modifier.textureRenderTarget(
+    controller: HanimePlayerController,
+    maxRenderSize: IntSize?,
+): Modifier {
+    val video by controller.uiState.collectAsStateWithLifecycle()
+    val bounds = maxRenderSize ?: LocalWindowInfo.current.containerSize
+    if (bounds.width <= 0 || bounds.height <= 0) return this
+    val hasVideoSize = video.videoWidth > 0 && video.videoHeight > 0
+    val videoWidth = if (hasVideoSize) video.videoWidth else bounds.width
+    val videoHeight = if (hasVideoSize) video.videoHeight else bounds.height
+    val renderScale = minOf(bounds.width.toFloat() / videoWidth, bounds.height.toFloat() / videoHeight)
+    return clipToBounds().layout { measurable, constraints ->
+        val viewportWidth = constraints.constrainWidth(bounds.width)
+        val viewportHeight = constraints.constrainHeight(bounds.height)
+        val texture = measurable.measure(Constraints.fixed(bounds.width, bounds.height))
+        val displayScale = minOf(viewportWidth.toFloat() / videoWidth, viewportHeight.toFloat() / videoHeight)
+        val scale = displayScale / renderScale
+        layout(viewportWidth, viewportHeight) {
+            val x = ((viewportWidth - bounds.width * scale) / 2).roundToInt()
+            val y = ((viewportHeight - bounds.height * scale) / 2).roundToInt()
+            texture.placeWithLayer(x, y) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
             }
         }
     }
