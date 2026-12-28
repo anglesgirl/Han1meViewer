@@ -96,7 +96,7 @@ class GoogleConnectProxy {
             }
             // 只认 CONNECT host:port；其余（普通 HTTP 请求等）拒绝，避免被
             // 当作通用正向代理滥用，也避免与 127 站点转发链路混线。
-            val parts = requestLine.trim().split(Regex("\s+"))
+            val parts = requestLine.trim().split(Regex("\\s+"))
             if (parts.size < 2 || !parts[0].equals("CONNECT", ignoreCase = true)) {
                 DiagLog.log("glogin", "connect proxy: non-CONNECT refused")
                 writeStatus(client, 405, "Method Not Allowed")
