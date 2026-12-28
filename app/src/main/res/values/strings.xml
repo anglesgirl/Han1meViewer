@@ -595,6 +595,7 @@
     <string name="title_activity_manual_cookies">手動錄入cookies</string>
     <string name="manual_input_cookies">手動錄入cookies</string>
     <string name="open_in_browser_login">在瀏覽器中打開登入</string>
+    <string name="back_to_page">返回頁面</string>
     <string name="webview_load_error_hint">頁面載入失敗。若網路無法直連，請改用瀏覽器開啟登入；完成後可用手動錄入cookies帶回登入狀態。</string>
     <string name="browser_login_hint">已在瀏覽器開啟Google登入；完成後請用手動錄入cookies帶回登入狀態</string>
     <string name="open_in_browser_failed">找不到可用的瀏覽器</string>

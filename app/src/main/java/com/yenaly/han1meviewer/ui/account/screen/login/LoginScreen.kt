@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ fun LoginScreen(
     showLoadError: Boolean = false,
     loadErrorDetail: String? = null,
     onOpenInBrowser: () -> Unit = {},
+    onDismissLoadError: () -> Unit = {},
     webViewFactory: () -> WebView,
 ) {
     val refreshingState = rememberPullToRefreshState()
@@ -133,6 +135,11 @@ fun LoginScreen(
                                 text = stringResource(R.string.open_in_browser_login),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
+                        }
+                        // 关闭错误层回到页面：全屏层不加出口时，页面任何
+                        // 元素都点不动（真机反馈「点击什么都没反应」）。
+                        TextButton(onClick = onDismissLoadError) {
+                            Text(text = stringResource(R.string.back_to_page))
                         }
                     }
                 }

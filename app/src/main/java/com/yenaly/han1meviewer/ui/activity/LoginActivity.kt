@@ -108,6 +108,10 @@ class LoginActivity : BaseActivity() {
                     showLoadError = showLoadError,
                     loadErrorDetail = loadErrorDetail,
                     onOpenInBrowser = { openCurrentLoginInBrowser() },
+                    onDismissLoadError = {
+                        showLoadError = false
+                        DiagLog.log("glogin", "load error layer dismissed by user")
+                    },
                     webViewFactory = { createWebView() },
                 )
             }
@@ -185,6 +189,16 @@ class LoginActivity : BaseActivity() {
                     if (isLocalPage(url)) {
                         showLoadError = false
                         injectLocalRewrite(view)
+                        // 注入存活探针：docstart 未注册的真机上靠此确认改写是否
+                        // 在页面脚本跑完后仍存活（hits 为改写命中计数）。脱敏：仅记标志与计数。
+                        try {
+                            view.evaluateJavascript(
+                                "(function(){return (window.__hyLocalRewrite?1:0)+':'+(window.__hyRewriteHits||0);})()",
+                            ) { probe ->
+                                DiagLog.log("glogin", "rewrite probe finished url=${googleRealHostOf(url) ?: "local"} probe=$probe")
+                            }
+                        } catch (_: Exception) {
+                        }
                         // 登录成功检测：提交过认证表单 + 已离开认证页 + 127 域有 cookie
                         checkLoginSuccess(url)
                     }
@@ -295,6 +309,11 @@ class LoginActivity : BaseActivity() {
                         // 返回 502 并弹错误层（真实 host + 步骤），使失败可见、
                         // 可用「在浏览器打开」兜底；204 只留给非登录上报
                         // （cspreport/play beacon），登录关键 XHR 一律可见失败。
+                        // efc6e7df 真机日志更正：docstart 未注册时 batchexecute
+                        // 根本不会到此分支（计数 0），502 弹全屏错误层反而把
+                        // 邮箱页整体盖住、吞掉全部触摸（「点击什么都没反应」）。
+                        // 故关键 POST 拦截只给 Toast 可见提示 + 诊断日志，
+                        // 不弹全屏层；页面保持可点，失败可重试。
                         val isCritical = path.contains("batchexecute") ||
                             path.contains("browserinfo") ||
                             path.contains("/v3/signin/")
@@ -305,8 +324,12 @@ class LoginActivity : BaseActivity() {
                         )
                         if (isCritical) {
                             view.post {
-                                showLoadError = true
-                                loadErrorDetail = "登录请求未发出（$host）"
+                                if (!isDestroyed && !isFinishing) {
+                                    GlobalToasts.show(
+                                        "登录请求被拦截（$host），页面未切换",
+                                        level = GlobalToasts.ToastLevel.ERROR,
+                                    )
+                                }
                             }
                             return WebResourceResponse(
                                 "text/plain", "utf-8", 502, "Bad Gateway",
@@ -521,6 +544,7 @@ class LoginActivity : BaseActivity() {
             }
         return """
                 (function(){
+                try {
                   if (window.__hyLocalRewrite) return;
                   window.__hyLocalRewrite = 1;
                   window.__hyRewriteHits = 0;
@@ -579,7 +603,11 @@ $hcaptchaReplacements
                       try {
                         if (input && typeof input === 'object' && input.url) {
                           var nu = rewrite(input.url);
-                          if (nu !== input.url) return nf(nu, init || input);
+                          if (nu !== input.url) {
+                            if (init) return nf(nu, init);
+                            try { return nf(new Request(nu, input)); }
+                            catch(e2) { return nf(nu); }
+                          }
                         } else if (typeof input === 'string') {
                           return nf(rewrite(input), init);
                         }
@@ -590,7 +618,11 @@ $hcaptchaReplacements
                   try {
                     var origOpen = window.XMLHttpRequest.prototype.open;
                     window.XMLHttpRequest.prototype.open = function(m, u, a){
-                      return origOpen.call(this, m, rewrite(u), a !== undefined ? a : true);
+                      var nu = rewrite(u);
+                      if (arguments.length > 3) {
+                        return origOpen.call(this, m, nu, a, arguments[3], arguments[4]);
+                      }
+                      return origOpen.call(this, m, nu, a !== undefined ? a : true);
                     };
                   } catch(e){}
                   try {
@@ -603,6 +635,10 @@ $hcaptchaReplacements
                       return nr.call(window.location, rewrite(u));
                     };
                   } catch(e){}
+                } catch(eTop) {
+                  // 顶层容错：覆写任一步抛错时还原原生实现，绝不阻断页面自身脚本
+                  try { window.__hyLocalRewrite = 0; } catch(e2) {}
+                }
                 })();
                 """.trimIndent()
     }
@@ -617,22 +653,30 @@ $hcaptchaReplacements
         }
     }
 
+
     /**
      * 注册文档开始脚本并在代理就绪后加载登录页。文档开始脚本须在导航前
-     * 注册（URL 匹配 *127.0.0.1*）；WebView 不支持该特性时回退旧注入，
-     * 并记脱敏诊断（docstart=unsupported）供真机日志核对。
+     * 注册；URL pattern 须为 scheme://host/* 格式（androidx.webkit 文档示例
+     * *://*.example.com/*），旧写法不匹配任何 URL 会永不运行。
+     * efc6e7df 真机日志：docstart registered=false（该设备 WebView 不支持
+     * DOCUMENT_START_SCRIPT），故以 onPageStarted/onPageFinished 回退注入
+     * 为准，并由 onPageFinished 的 rewrite probe 探针在日志中确认存活。
      */
     private fun registerDocStartAndLoad(view: WebView, proxy: LocalLoginProxy) {
         val script = buildRewriteScript(proxy)
         var registered = false
+        var failReason = "unsupported"
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*127.0.0.1*"))
+                WebViewCompat.addDocumentStartJavaScript(
+                    view, script, setOf("*://127.0.0.1/*", "*://127.0.0.2/*"),
+                )
                 registered = true
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            failReason = e.javaClass.simpleName
         }
-        DiagLog.log("glogin", "docstart registered=$registered")
+        DiagLog.log("glogin", "docstart registered=$registered reason=$failReason")
         loginProxy = proxy
         Log.i(TAG, "load " + proxy.baseUrl + "/login -> https://" + targetHostOf(proxy) + "/login")
         view.loadUrl("${proxy.baseUrl}/login")
