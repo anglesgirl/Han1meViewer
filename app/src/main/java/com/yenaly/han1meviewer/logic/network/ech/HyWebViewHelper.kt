@@ -307,6 +307,15 @@ object HyWebViewHelper {
             }
             return builder.method(method, requestBody).build()
         }
+        // Google 登录域：不走 ECH（登录链路要的是国内出口 IP 直达），直接走
+        // DoH 直连客户端——EchDns 对这些域名返回 GoogleEgressPool 候选 IP
+        // 在前、正常解析兜底在后（见 EchDoh.resolve），SNI/证书按原域名。
+        if (GoogleEgressPool.isGoogleHost(host)) {
+            val googleDirect =
+                if (method == "GET" || method == "HEAD") directForwardClient else directClient
+            Log.d(TAG, "forward google host via domestic egress pool: $method host=$host")
+            return googleDirect.newCall(buildRequest()).execute()
+        }
         val idempotent = method == "GET" || method == "HEAD"
         val attempts = if (idempotent) 2 else 1
         // 幂等请求整 call 15 秒封顶（见 echForwardClient）；认证 POST 不封

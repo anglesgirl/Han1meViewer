@@ -182,18 +182,22 @@ class LoginActivity : BaseActivity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    // Google OAuth（accounts.google.com）不经本地转发：页面里的
-                    // 绝对 https 链接会被 WebView 原生栈以系统 DNS/明文 SNI 直连，
-                    // 大陆无 VPN/代理时 TLS 被重置（net::ERR_CONNECTION_RESET，
-                    // 真机截图）。改走系统浏览器（ACTION_VIEW）：浏览器走系统
-                    // VPN/代理/Private DNS，是这类网络下的正道。OAuth 的
-                    // redirect_uri 由站点生成、App 无深链回跳，浏览器里登录完成
-                    // 后靠既有「手动录入 cookies」把登录态带回（见 browser_login_hint）。
-                    // 只拦主框架导航，子资源不触发本回调。
+                    // Google OAuth（accounts.google.com）：大陆直连被重置
+                    // （net::ERR_CONNECTION_RESET，真机截图）。首选 App 内通道：
+                    // 改写到本地转发前缀，经 LocalLoginProxy -> EchDns 强制解析
+                    // 到国内出口候选 IP（GoogleEgressPool），登录在 WebView 内
+                    // 完成、站点回调 cookie 由既有成功判定捕获，无需回跳。
+                    // 仅主框架导航触发本回调；子资源走注入改写/代理正文不改写。
                     val target = request.url?.toString().orEmpty()
                     if (target.isNotBlank() && isGoogleAuthUrl(target)) {
                         lastGoogleOAuthUrl = target
-                        openUrlInExternalBrowser(target)
+                        val proxy = loginProxy
+                        if (proxy != null && proxy.port != 0) {
+                            view.loadUrl(proxy.googleLocalUrl(target))
+                        } else {
+                            // 本地转发不可用时才退到外部浏览器兜底
+                            openUrlInExternalBrowser(target)
+                        }
                         return true
                     }
                     return false
@@ -219,8 +223,8 @@ class LoginActivity : BaseActivity() {
                             lastFailedUrl = failedUrl
                         }
                         if (isGoogleAuthUrl(failedUrl)) {
-                            // Google 直连失败：不弹密码框（对 OAuth 无帮助），
-                            // 显示应用内错误层（重试 / 在浏览器打开）。
+                            // Google 经本地转发仍失败：不弹密码框（对 OAuth 无
+                            // 帮助），显示应用内错误层（重试 / 在浏览器打开）。
                             lastGoogleOAuthUrl = failedUrl
                             showLoadError = true
                         } else {
@@ -382,6 +386,10 @@ class LoginActivity : BaseActivity() {
             .joinToString("\n") { (host, prefix) ->
                 "                      .replace('https://$host', cbase + '$prefix')"
             }
+        val googleReplacements = LocalLoginProxy.GOOGLE_ROUTES
+            .joinToString("\n") { (host, prefix) ->
+                "                      .replace('https://$host', base + '$prefix')"
+            }
         try {
             view.evaluateJavascript(
                 """
@@ -395,7 +403,8 @@ class LoginActivity : BaseActivity() {
                     return u
 $replacements
                       .replace('https://vdownload.hembed.com', base + '/__hembed__')
-$hcaptchaReplacements;
+$hcaptchaReplacements
+$googleReplacements;
                   }
                   try {
                     var nf = window.fetch;

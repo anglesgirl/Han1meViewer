@@ -71,6 +71,20 @@ class LocalLoginProxy(private val targetHost: String) {
         )
 
         /**
+         * Google 登录域 -> 本地前缀路径（强制解析到国内出口候选 IP）。
+         * accounts.google.com 直连在大陆被重置，必须经本地转发：WebView 只
+         * 访问 127.0.0.1，代理还原真实 host 后经 EchDns 强制解析到
+         * [GoogleEgressPool] 候选 IP（SNI/证书仍按原域名）。与 hCaptcha 同走
+         * 站点 loopback origin 即可：Google 域 cookie 由代理透传头处理，
+         * 不与站点 cookie 混（不同路径前缀下浏览器按 127 域统一存取，
+         * 登录成功判定只读站点 cookie，不受影响）。
+         */
+        val GOOGLE_ROUTES: List<Pair<String, String>> =
+            GoogleEgressPool.GOOGLE_HOSTS.sorted().map { host ->
+                host to "/__google__/$host"
+            }
+
+        /**
          * 服务器 flash 错误消息中文化：站点 Laravel 缺中文翻译时直接把
          * 语言键（如 auth.failed）原样打在页面横幅上，用户看不懂。
          * 只替换 `>消息<` 这种整段文本节点，不动正文里偶然出现的相同串。
@@ -103,6 +117,20 @@ class LocalLoginProxy(private val targetHost: String) {
 
     val baseUrl: String get() = "http://127.0.0.1:$port"
     val hcaptchaBaseUrl: String get() = "http://$hcaptchaLoopbackHost:$port"
+
+    /**
+     * Google 绝对 URL -> 本地转发 URL（供 LoginActivity 拦截主框架导航时用）。
+     * path/query 原样保留，前缀按 host 区分；非 Google 域原样返回。
+     */
+    fun googleLocalUrl(absoluteUrl: String): String {
+        val uri = runCatching { java.net.URI(absoluteUrl) }.getOrNull() ?: return absoluteUrl
+        val host = uri.host?.lowercase() ?: return absoluteUrl
+        val prefix = GOOGLE_ROUTES.firstOrNull { it.first == host }?.second
+            ?: return absoluteUrl
+        val path = (uri.rawPath?.ifEmpty { "/" } ?: "/") +
+            (uri.rawQuery?.let { "?$it" } ?: "")
+        return "$baseUrl$prefix$path"
+    }
 
     /**
      * 是否见过 POST /login 或 /register（登录成功判定的 armed 标志）：
@@ -305,13 +333,22 @@ class LocalLoginProxy(private val targetHost: String) {
         }
 
         // 前缀路由：图片 CDN -> hembed，hCaptcha 前缀 -> 对应真实 host，
-        // 其余到镜像 host。Host/SNI 由转发 URL 的真实域名决定。
+        // Google 登录域 -> 对应真实 host（强制解析到国内出口候选 IP，
+        // 见 GoogleEgressPool / EchDoh.resolve），其余到镜像 host。
+        // Host/SNI 由转发 URL 的真实域名决定。
         val hcaptchaRoute = HCAPTCHA_ROUTES.firstOrNull { (_, prefix) ->
+            pathOnly == prefix || pathOnly.startsWith("$prefix/")
+        }
+        val googleRoute = GOOGLE_ROUTES.firstOrNull { (_, prefix) ->
             pathOnly == prefix || pathOnly.startsWith("$prefix/")
         }
         val url = when {
             hcaptchaRoute != null -> {
                 val (host, prefix) = hcaptchaRoute
+                "https://$host" + request.path.removePrefix(prefix).ifEmpty { "/" }
+            }
+            googleRoute != null -> {
+                val (host, prefix) = googleRoute
                 "https://$host" + request.path.removePrefix(prefix).ifEmpty { "/" }
             }
             pathOnly == HEMBED_PREFIX || pathOnly.startsWith("$HEMBED_PREFIX/") ->
@@ -393,7 +430,10 @@ class LocalLoginProxy(private val targetHost: String) {
             // hCaptcha 响应正文绝不改写：iframe HTML 带 CSP inline-script
             // hash，改一个字节内联脚本就被拦；其内部地址靠 api.js 的
             // assethost 等官方参数走本地前缀，不需要改正文。
-            if (hcaptchaRoute == null && bodyBytes.isNotEmpty() &&
+            // Google 登录页正文同样不改写：accounts.google.com 页面带严格 CSP
+            // 与完整性校验，改一个字节即被拦；其内部链接/资源靠站点页改写 +
+            // LoginActivity 的 shouldOverrideUrlLoading 拦截进本地转发。
+            if (hcaptchaRoute == null && googleRoute == null && bodyBytes.isNotEmpty() &&
                 contentType.contains("text/html", ignoreCase = true)
             ) {
                 val html = String(bodyBytes, Charsets.UTF_8)
@@ -467,6 +507,13 @@ class LocalLoginProxy(private val targetHost: String) {
                 .replace("http://$host", "$hcaptchaBaseUrl$prefix")
                 .replace("//$host", "//$hcaptchaLoopbackHost:$port$prefix")
         }
+        // Google 登录域改到本地前缀路径（经本代理强制解析到国内出口候选 IP）
+        for ((host, prefix) in GOOGLE_ROUTES) {
+            result = result
+                .replace("https://$host", "$baseUrl$prefix")
+                .replace("http://$host", "$baseUrl$prefix")
+                .replace("//$host", "//127.0.0.1:$port$prefix")
+        }
         // 给 api.js 注入官方自定义 host 参数：iframe 资源/图片/API/报告/
         // PST 全部指向本地前缀，iframe 内部不再直连任何 hCaptcha 域名。
         // 已带 assethost 的 URL 不重复注入。
@@ -496,12 +543,16 @@ class LocalLoginProxy(private val targetHost: String) {
      * - hCaptcha 前缀路径 -> 对应真实 host（iframe 内资源/API 的 Referer）；
      * - hCaptcha origin 本身（iframe 发出的 fetch Origin）-> newassets
      *   （iframe 的真实 origin）；
+     * - Google 前缀路径 -> 对应真实 Google host（登录页请求的 Referer）；
      * - 站点本地地址 -> 镜像 host（登录表单/页面请求，与既有行为一致）。
      */
     private fun restoreOriginReferer(value: String): String {
         var result = value
         for ((host, prefix) in HCAPTCHA_ROUTES) {
             result = result.replace("$hcaptchaBaseUrl$prefix", "https://$host")
+        }
+        for ((host, prefix) in GOOGLE_ROUTES) {
+            result = result.replace("$baseUrl$prefix", "https://$host")
         }
         // 独立 origin 时 iframe 的裸 Origin 才可辨识；回落同源时与站点
         // Origin 无法区分，保持旧行为按站点还原。

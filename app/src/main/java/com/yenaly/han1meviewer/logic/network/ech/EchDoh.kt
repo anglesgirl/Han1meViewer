@@ -261,6 +261,24 @@ object EchDoh {
     private data class DnsEntry(val addrs: List<InetAddress>, val expireAt: Long)
 
     fun resolve(host: String): List<InetAddress> {
+        // Google 登录域（accounts.google.com 等）：大陆直连被重置，强制解析到
+        // 国内出口候选 IP（GoogleEgressPool，用户出口 IP 表筛选），SNI/证书
+        // 仍按原域名；后接正常 DoH 解析兜底，失效自动试下一个。
+        if (GoogleEgressPool.isGoogleHost(host)) {
+            val pinned = GoogleEgressPool.IPS.mapNotNull {
+                runCatching { InetAddress.getByName(it) }.getOrNull()
+            }
+            val fallback = resolveViaDoh(host)
+            val merged = (pinned + fallback).distinctBy { it.hostAddress }
+            if (merged.isNotEmpty()) {
+                EchTrace.event(
+                    "google egress pinned $host -> " +
+                        merged.take(5).joinToString { it.hostAddress ?: "?" } +
+                        " ... (${merged.size} addrs, fallback=${fallback.size})",
+                )
+                return merged
+            }
+        }
         // 媒体 CDN 节点 IP：按当前站点分组匹配（hanme-hembed / javchu-hembed / javchu-cdn2020），
         // 组内手动 > 自动，命中组优先用指定 IP，后面接正常解析兜底（失效自动试下一个）。
         // SNI/证书仍按原域名；vdownload-N 子域不在此范围。
