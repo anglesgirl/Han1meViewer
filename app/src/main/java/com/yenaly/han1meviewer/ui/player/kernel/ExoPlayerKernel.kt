@@ -161,12 +161,25 @@ class ExoPlayerKernel(
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
-            val realWidth = videoSize.width * videoSize.pixelWidthHeightRatio
-            val realHeight = videoSize.height
+            // 显示尺寸 = 先按像素宽高比修正，再按旋转元数据换算宽高。
+            // 带 rotationDegrees 的竖屏片源（如手机直拍、部分转码源）宽高互换，
+            // 若忽略旋转，UI 按错误比例约束容器会拉伸/裁切画面。此前未处理
+            // 旋转属于既有缺陷，与本次上游 MPV 画布误套是两个独立问题，
+            // 本次一并修复：90/270 度时交换宽高。
+            val correctedWidth = videoSize.width * videoSize.pixelWidthHeightRatio
+            val correctedHeight = videoSize.height.toFloat()
+            val rotated = ((videoSize.rotationDegrees % 360) + 360) % 360 == 90 ||
+                ((videoSize.rotationDegrees % 360) + 360) % 360 == 270
+            val realWidth = if (rotated) correctedHeight else correctedWidth
+            val realHeight = if (rotated) correctedWidth else correctedHeight
             videoWidth = realWidth.toInt()
-            videoHeight = realHeight
-            Log.i(TAG, "onVideoSizeChanged: realWidth=$realWidth, realHeight=$realHeight")
-            mainHandler.post { listener?.onVideoSizeChanged(realWidth.toInt(), realHeight) }
+            videoHeight = realHeight.toInt()
+            Log.i(
+                TAG,
+                "onVideoSizeChanged: realWidth=$realWidth, realHeight=$realHeight, " +
+                    "rotation=${videoSize.rotationDegrees}",
+            )
+            mainHandler.post { listener?.onVideoSizeChanged(realWidth.toInt(), realHeight.toInt()) }
         }
 
         override fun onIsLoadingChanged(isLoading: Boolean) {
