@@ -162,17 +162,17 @@ class ExoPlayerKernel(
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             // 显示尺寸 = 先按像素宽高比修正，再按旋转元数据换算宽高。
-            // 带 unrotated 旋转标记的竖屏片源（如手机直拍、部分转码源）宽高互换，
+            // 带旋转标记的竖屏片源（如手机直拍、部分转码源）宽高互换，
             // 若忽略旋转，UI 按错误比例约束容器会拉伸/裁切画面。此前未处理
             // 旋转属于既有缺陷，与本次上游 MPV 画布误套是两个独立问题，
-            // 本次一并修复：media3 1.11 的 VideoSize 已按旋转归一化，
-            // unrotatedWidth/unrotatedHeight 是未旋转尺寸，width/height 是
-            // 显示尺寸；若两者方向相反说明旋转了 90/270 度，直接以显示
-            // 尺寸为准（width 已含 pixelWidthHeightRatio 修正）。
+            // 本次一并修复：media3 1.11 的 VideoSize 用
+            // unappliedRotationDegrees 表示尚未应用的旋转角度，
+            // width/height 是未旋转编码尺寸；90/270 度时显示宽高互换，
+            // 再乘 pixelWidthHeightRatio 修正像素宽高比。
             val correctedWidth = videoSize.width * videoSize.pixelWidthHeightRatio
             val correctedHeight = videoSize.height.toFloat()
-            val rotated = (videoSize.width > videoSize.height) !=
-                (videoSize.unrotatedWidth > videoSize.unrotatedHeight)
+            val normRotation = ((videoSize.unappliedRotationDegrees % 360) + 360) % 360
+            val rotated = normRotation == 90 || normRotation == 270
             val realWidth = if (rotated) correctedHeight else correctedWidth
             val realHeight = if (rotated) correctedWidth else correctedHeight
             videoWidth = realWidth.toInt()
@@ -180,7 +180,7 @@ class ExoPlayerKernel(
             Log.i(
                 TAG,
                 "onVideoSizeChanged: realWidth=$realWidth, realHeight=$realHeight, " +
-                    "unrotated=${videoSize.unrotatedWidth}x${videoSize.unrotatedHeight}",
+                    "rotation=${videoSize.unappliedRotationDegrees}",
             )
             mainHandler.post { listener?.onVideoSizeChanged(realWidth.toInt(), realHeight.toInt()) }
         }
