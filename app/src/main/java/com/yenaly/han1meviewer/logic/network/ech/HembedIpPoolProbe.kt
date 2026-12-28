@@ -585,7 +585,7 @@ object HembedIpPoolProbe {
         val n = try { tls.inputStream.read(buf) } catch (e: Exception) { rec.error = errText(e); -1 }
         if (n > 0) {
             rec.bytes = n
-            val head = buf.decodeToString(0, minOf(n, 200), Charsets.ISO_8859_1)
+            val head = String(buf, 0, minOf(n, 200), Charsets.ISO_8859_1)
             rec.httpStatus = head.lineSequence().firstOrNull().orEmpty().take(80)
             rec.httpCode = rec.httpStatus.split(" ").getOrNull(1)?.toIntOrNull() ?: 0
             if (!rec.certOk) {
