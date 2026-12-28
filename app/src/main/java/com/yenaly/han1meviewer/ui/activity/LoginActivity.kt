@@ -59,6 +59,8 @@ class LoginActivity : BaseActivity() {
     private var isLoggingIn by mutableStateOf(false)
     /** 主框架加载失败兜底层（重试 / 在浏览器打开），由 onReceivedError 置位、本地页成功加载后清除。 */
     private var showLoadError by mutableStateOf(false)
+    /** 错误层展示文案：失败的真实 host + 步骤（页面只显示 127.0.0.1 时用户看不懂卡在哪）。 */
+    private var loadErrorDetail by mutableStateOf<String?>(null)
     /** 最近一次主框架失败的 URL（错误层「在浏览器打开」的目标）。 */
     private var lastFailedUrl: String? = null
     /** 最近一次被拦截的 Google OAuth URL（同上，优先于 lastFailedUrl）。 */
@@ -101,6 +103,7 @@ class LoginActivity : BaseActivity() {
                     onShowLoginDialog = { showLoginDialog = true },
                     onOpenManualCookieInput = { openManualCookieInput() },
                     showLoadError = showLoadError,
+                    loadErrorDetail = loadErrorDetail,
                     onOpenInBrowser = { openCurrentLoginInBrowser() },
                     webViewFactory = { createWebView() },
                 )
@@ -233,6 +236,17 @@ class LoginActivity : BaseActivity() {
                             // 帮助），显示应用内错误层（重试 / 在浏览器打开）。
                             lastGoogleOAuthUrl = failedUrl
                             showLoadError = true
+                            // 错误层显示真实域名与所处步骤（本地路径里的
+                            // /__google__/<host> 还原），不暴露 query 参数。
+                            val realHost = googleRealHostOf(failedUrl)
+                            val step = googleStepOf(failedUrl)
+                            loadErrorDetail = buildString {
+                                if (realHost != null) append("失败域名：$realHost")
+                                if (step != null) {
+                                    if (isNotEmpty()) append("，")
+                                    append("步骤：$step")
+                                }
+                            }.ifEmpty { null }
                         } else {
                             showLoginDialog = true
                         }
@@ -278,6 +292,33 @@ class LoginActivity : BaseActivity() {
     private fun isGoogleAuthUrl(url: String): Boolean {
         val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
         return host != null && GoogleEgressPool.isGoogleHost(host)
+    }
+
+    /**
+     * 从失败 URL 还原真实 Google host：页面实际 URL 是本地转发地址
+     * （`/__google__/<host>/...`）时取路径中的真实 host；直接 Google 绝对
+     * URL 时取其 host。只用于错误层展示，不含 query。
+     */
+    private fun googleRealHostOf(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        val pathHost = GoogleEgressPool.googleHostFromLocalPath(uri.path.orEmpty())
+        if (pathHost != null) return pathHost
+        val host = uri.host?.lowercase() ?: return null
+        return host.takeIf { GoogleEgressPool.isGoogleHost(it) }
+    }
+
+    /** 按路径粗分登录步骤，供错误层提示卡在哪一步（不含任何参数值）。 */
+    private fun googleStepOf(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        val path = uri.path.orEmpty().lowercase()
+        return when {
+            "/challenge" in path || "recaptcha" in path -> "验证码页"
+            "/password" in path || "passwd" in path -> "密码页"
+            "/signin" in path || "/identifier" in path -> "账号页"
+            "/consent" in path || "oauth" in path -> "授权页"
+            path.isNotBlank() -> "登录中"
+            else -> null
+        }
     }
 
     /**

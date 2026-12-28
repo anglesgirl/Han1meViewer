@@ -44,6 +44,7 @@ fun LoginScreen(
     onShowLoginDialog: () -> Unit,
     onOpenManualCookieInput: () -> Unit,
     showLoadError: Boolean = false,
+    loadErrorDetail: String? = null,
     onOpenInBrowser: () -> Unit = {},
     webViewFactory: () -> WebView,
 ) {
@@ -102,6 +103,15 @@ fun LoginScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        // 失败的真实域名与步骤（页面本身只显示 127.0.0.1，
+                        // 没有这行用户看不出卡在哪一步）。
+                        if (!loadErrorDetail.isNullOrBlank()) {
+                            Text(
+                                text = loadErrorDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         FilledTonalButton(onClick = onRefresh) {
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,

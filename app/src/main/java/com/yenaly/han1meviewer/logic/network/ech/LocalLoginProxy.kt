@@ -10,6 +10,7 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -150,6 +151,15 @@ class LocalLoginProxy(private val targetHost: String) {
      */
     @Volatile
     var onAuthSuccessRedirect: ((List<String>) -> Unit)? = null
+
+    /**
+     * Google Cookie 本地改名映射：本地名 -> 上游原名。
+     * 上游 `__Host-`/`__Secure-` 前缀 cookie 要求 HTTPS 源（__Host- 还要求
+     * 无 Domain + Path=/），在 http://127.0.0.1 源下被 Chromium 拒收；
+     * 下行时去掉前缀以普通 cookie 名存入 127 域 jar（Path 强制 /），
+     * 上行转发给真实 Google host 前按此表还原原名。只记名不记值。
+     */
+    private val googleCookieRenames = ConcurrentHashMap<String, String>()
 
     /** 镜像 host（含 www 变体），长名在前保证改写顺序正确。 */
     private val mirrorHosts: List<String> =
@@ -376,10 +386,14 @@ class LocalLoginProxy(private val targetHost: String) {
         val forwardHeaders = request.headers
             .filter { it.first.lowercase() !in dropHeaders }
             .map { (name, value) ->
-                if (name.equals("Origin", true) || name.equals("Referer", true)) {
-                    name to restoreOriginReferer(value)
-                } else {
-                    name to value
+                when {
+                    name.equals("Origin", true) || name.equals("Referer", true) ->
+                        name to restoreOriginReferer(value, googleHost)
+                    // Google 路由上行：本地改名 cookie 还原为上游原名
+                    // （__Host-/__Secure- 前缀）再发给真实 host。
+                    name.equals("Cookie", true) && googleRoute != null ->
+                        name to restoreGoogleCookieHeader(value)
+                    else -> name to value
                 }
             }
         val resp = try {
@@ -454,7 +468,10 @@ class LocalLoginProxy(private val targetHost: String) {
             for ((name, value) in it.headers) {
                 when {
                     name.equals("Set-Cookie", true) ->
-                        head.append("Set-Cookie: ").append(fixSetCookie(value)).append("\r\n")
+                        head.append("Set-Cookie: ").append(
+                            if (googleRoute != null) fixGoogleSetCookie(value)
+                            else fixSetCookie(value),
+                        ).append("\r\n")
                     name.equals("Location", true) ->
                         head.append("Location: ").append(rewriteAbsoluteUrls(value)).append("\r\n")
                     name.lowercase() in setOf(
@@ -482,6 +499,40 @@ class LocalLoginProxy(private val targetHost: String) {
             output.write(head.toString().toByteArray(Charsets.US_ASCII))
             if (bodyBytes.isNotEmpty()) output.write(bodyBytes)
             Log.i(TAG, "${request.method} $pathOnly -> $code (${bodyBytes.size}b)")
+            // Google 链路脱敏诊断（只记名不记值，query 一律去掉）：
+            // 真实 host + 脱敏路径 + 状态码 + 3xx 目标 + Set-Cookie 名单 +
+            // 上行实际转发 Cookie 名单（还原后原名）+ POST 转发标志。
+            if (googleRoute != null) {
+                val realPath = runCatching {
+                    java.net.URI(url).rawPath?.ifEmpty { "/" } ?: "/"
+                }.getOrDefault("/")
+                val redirectTarget = if (code in 300..399) {
+                    it.header("Location")?.let { loc ->
+                        runCatching {
+                            val u = java.net.URI(loc)
+                            val h = u.host ?: googleHost
+                            "$h${u.rawPath?.ifEmpty { "/" } ?: "/"}"
+                        }.getOrDefault("(relative)")
+                    } ?: "-"
+                } else "-"
+                val setCookieNames = it.headers.values("Set-Cookie")
+                    .map { raw -> raw.substringBefore('=').substringBefore(';').trim() }
+                    .filter { c -> c.isNotEmpty() }
+                    .joinToString(",")
+                val upCookieNames = forwardHeaders
+                    .firstOrNull { (n, _) -> n.equals("Cookie", true) }
+                    ?.second
+                    ?.split(';')
+                    ?.map { pair -> pair.substringBefore('=').trim() }
+                    ?.filter { c -> c.isNotEmpty() }
+                    ?.joinToString(",") ?: "-"
+                DiagLog.log(
+                    "glogin",
+                    "${request.method} $googleHost$realPath -> $code " +
+                        "redir=$redirectTarget setCookie=[$setCookieNames] " +
+                        "upCookie=[$upCookieNames] post=${request.method == "POST"}",
+                )
+            }
         }
         // 响应已写出后再回调，浏览器随即处理 Set-Cookie，Activity 侧轮询等落盘
         authRedirectCookiePairs?.let { pairs ->
@@ -546,7 +597,7 @@ class LocalLoginProxy(private val targetHost: String) {
      * - Google 前缀路径 -> 对应真实 Google host（登录页请求的 Referer）；
      * - 站点本地地址 -> 镜像 host（登录表单/页面请求，与既有行为一致）。
      */
-    private fun restoreOriginReferer(value: String): String {
+    private fun restoreOriginReferer(value: String, googleHost: String? = null): String {
         var result = value
         for ((host, prefix) in HCAPTCHA_ROUTES) {
             result = result.replace("$hcaptchaBaseUrl$prefix", "https://$host")
@@ -567,6 +618,13 @@ class LocalLoginProxy(private val targetHost: String) {
             val host = match.groupValues[1].trimEnd('.').lowercase()
             if (GoogleEgressPool.isGoogleHost(host)) "https://$host" else match.value
         }
+        // 裸 Origin（无路径的 http://127.0.0.1:<port>）：当前请求本身就是
+        // Google 路由时，按路由真实 host 还原，避免回落到站点镜像 host。
+        if (googleHost != null &&
+            (result == baseUrl || result == "$baseUrl/")
+        ) {
+            return "https://$googleHost"
+        }
         // 独立 origin 时 iframe 的裸 Origin 才可辨识；回落同源时与站点
         // Origin 无法区分，保持旧行为按站点还原。
         if (hcaptchaBaseUrl != baseUrl) {
@@ -575,6 +633,55 @@ class LocalLoginProxy(private val targetHost: String) {
         result = result.replace("$baseUrl$HEMBED_PREFIX", "https://$HEMBED_HOST")
         result = result.replace(baseUrl, "https://$targetHost")
         return result
+    }
+
+    /**
+     * Google Set-Cookie 下行翻译（仅 Google 路由响应）：`__Host-`/`__Secure-`
+     * 前缀 cookie 在 http://127.0.0.1 源下必被拒收（要求 HTTPS 等前提），
+     * 这是会话丢失、POST 后被跳回空邮箱页的主因。处理：去掉前缀以普通名
+     * 保存（映射记入 [googleCookieRenames] 供上行还原原名），剥
+     * Domain/Secure/Partitioned，Path 强制 `/`（保证任意路径回送），
+     * SameSite=Lax。只改名与属性，不动值。
+     */
+    private fun fixGoogleSetCookie(raw: String): String {
+        val firstSemi = raw.indexOf(';')
+        val pair = if (firstSemi >= 0) raw.substring(0, firstSemi) else raw
+        val eq = pair.indexOf('=')
+        val originalName = if (eq >= 0) pair.substring(0, eq).trim() else pair.trim()
+        val originalValue = if (eq >= 0) pair.substring(eq + 1) else ""
+        val lowerName = originalName.lowercase()
+        val localName = when {
+            lowerName.startsWith("__host-") -> originalName.substring(7)
+            lowerName.startsWith("__secure-") -> originalName.substring(9)
+            else -> originalName
+        }
+        if (localName != originalName) {
+            googleCookieRenames[localName] = originalName
+        }
+        var result = "$localName=$originalValue"
+        result += "; Path=/"
+        result += "; SameSite=Lax"
+        return result
+    }
+
+    /**
+     * Google 上行 Cookie 头还原：按 [googleCookieRenames] 把本地改名
+     * 换回上游原名（`__Host-xxx` 等）再发给真实 host。未命中的名原样保留。
+     * 只改名不动值；值绝不进日志（调用方日志只记名）。
+     */
+    private fun restoreGoogleCookieHeader(value: String): String {
+        if (googleCookieRenames.isEmpty()) return value
+        return value.split(';').joinToString("; ") { part ->
+            val trimmed = part.trim()
+            val eq = trimmed.indexOf('=')
+            if (eq < 0) {
+                trimmed
+            } else {
+                val name = trimmed.substring(0, eq).trim()
+                val original = googleCookieRenames[name]
+                if (original != null) "$original=${trimmed.substring(eq + 1)}" else trimmed
+            }
+        }
     }
 
     /**
