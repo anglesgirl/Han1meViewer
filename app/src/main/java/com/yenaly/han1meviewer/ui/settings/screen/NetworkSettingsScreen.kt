@@ -292,8 +292,11 @@ fun NetworkSettingsScreen(
         item {
             SettingNavigationItem(
                 title = stringResource(R.string.media_cdn_region),
-                // 自动测速模式：显示测出的最快节点；其他模式保持原有摘要。
-                valueText = if (Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank()) {
+                // 优先级与实际生效一致：内置池手动固定 IP > 自动测速最快 IP > 其他摘要。
+                // 此前这里只看自动字段，手动已写入时仍显示自动 IP，造成“定不住”的误判。
+                valueText = if (Preferences.hembedManualIp.isNotBlank()) {
+                    state.mediaCdnRegionSummary
+                } else if (Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank()) {
                     stringResource(
                         R.string.media_cdn_auto_pick_summary,
                         Preferences.mediaCdnAutoIpRegion,
