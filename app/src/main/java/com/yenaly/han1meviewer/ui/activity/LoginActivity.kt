@@ -33,6 +33,7 @@ import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.network.ech.LocalLoginProxy
 import com.yenaly.han1meviewer.logic.network.ech.HyWebViewHelper
 import com.yenaly.han1meviewer.logic.network.ech.GoogleEgressPool
+import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.session.login
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginDialog
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginScreen
@@ -271,9 +272,32 @@ class LoginActivity : BaseActivity() {
                     request: WebResourceRequest,
                 ): WebResourceResponse? {
                     val method = request.method?.uppercase() ?: return null
-                    if (method != "GET" && method != "HEAD") return null
                     val host = request.url?.host?.lowercase() ?: return null
                     if (!GoogleEgressPool.isGoogleHost(host)) return null
+                    // POST 子资源（batchexecute/browserinfo/cspreport/play beacon 等）：
+                    // shouldInterceptRequest 拿不到 body，无法在进程内代发；
+                    // 若放行 null，WebView 会以真实 https://<google host> 原生直连
+                    // （大陆被重置），且 Origin 变成真实 Google 源、与本地
+                    // 转发页的会话脱节。改为以本地转发地址 loadUrl 重发：
+                    // POST body 无法从 WebResourceRequest 取回，故不重发整请求，
+                    // 只记诊断并返回空响应避免原生直连泄漏；这类校验/上报 POST
+                    // 失败不阻断主流程（录制证实 batchexecute/browserinfo 为
+                    // XHR、cspreport/beacon 为上报）。主框架表单 POST 是相对
+                    // 路径落在本地 URL 上，host 为 127.0.0.1，不走此分支。
+                    if (method == "POST") {
+                        val path = request.url?.path?.ifEmpty { "/" } ?: "/"
+                        DiagLog.log(
+                            "glogin",
+                            "POST subresource blocked from native direct: $host$path " +
+                                "type=${if (request.isForMainFrame) "main_frame" else "subresource"}",
+                        )
+                        return WebResourceResponse(
+                            "text/plain", "utf-8", 204, "No Content",
+                            mapOf("Cache-Control" to "no-store"),
+                            java.io.ByteArrayInputStream(ByteArray(0)),
+                        )
+                    }
+                    if (method != "GET" && method != "HEAD") return null
                     return runCatching { HyWebViewHelper.intercept(request) }
                         .getOrNull()
                 }
@@ -480,7 +504,7 @@ class LoginActivity : BaseActivity() {
                   function rewriteGoogle(u){
                     if (typeof u !== 'string') return u;
                     if (u.indexOf('127.0.0.1') >= 0) return u;
-                    return u.replace(/\/(?:https?:)?\/\/([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/gi,
+                    return u.replace(/(?:https?:)?\/\/([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/gi,
                       function(m, host){
                         var h = host.toLowerCase();
                         for (var i = 0; i < googleSuffixes.length; i++) {
@@ -494,7 +518,7 @@ class LoginActivity : BaseActivity() {
                   }
                   function rewrite(u){
                     if (typeof u !== 'string') return u;
-                    return u
+                    u = u
 $replacements
                       .replace('https://vdownload.hembed.com', base + '/__hembed__')
 $hcaptchaReplacements

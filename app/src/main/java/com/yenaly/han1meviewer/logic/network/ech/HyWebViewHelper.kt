@@ -270,12 +270,25 @@ object HyWebViewHelper {
 
         // Set-Cookie 写回 CookieManager（真实域名，属性改写保证 WebView 能存下）
         resp.headers("Set-Cookie").forEach { raw ->
-            var fixed = raw
-            fixed = fixed.replace(Regex("(?i);\\s*Domain=[^;]+"), "")
-            fixed = fixed.replace(Regex("(?i);\\s*Secure(?=;|$)"), "")
-            fixed = fixed.replace(Regex("(?i);\\s*SameSite=[^;]+"), "; SameSite=Lax")
-            runCatching { CookieManager.getInstance().setCookie(url, fixed) }
-            Log.d(TAG, "set-cookie recv: ${raw.substringBefore(';').take(40)}")
+            if (GoogleEgressPool.isGoogleHost(hostOf(url))) {
+                // Google 拦截路径（真实 https 域名）：保留 Secure 与
+                // __Host-/__Secure- 前缀（域名本身满足前缀前提）；只剥
+                // Domain（保证 host-only 语义与上游一致、避免父域串扰）、
+                // Partitioned（要求 Secure，与剥 Domain 无关但 Chromium
+                // 在非顶层上下文会拒存），SameSite 不动（录制显示上游为
+                // Lax/None 等，强行改 Lax 会改变跨站发送语义）。
+                var fixed = raw
+                fixed = fixed.replace(Regex("(?i);\\s*Domain=[^;]+"), "")
+                fixed = fixed.replace(Regex("(?i);\\s*Partitioned(?=;|$)"), "")
+                runCatching { CookieManager.getInstance().setCookie(url, fixed) }
+            } else {
+                var fixed = raw
+                fixed = fixed.replace(Regex("(?i);\\s*Domain=[^;]+"), "")
+                fixed = fixed.replace(Regex("(?i);\\s*Secure(?=;|$)"), "")
+                fixed = fixed.replace(Regex("(?i);\\s*SameSite=[^;]+"), "; SameSite=Lax")
+                runCatching { CookieManager.getInstance().setCookie(url, fixed) }
+            }
+            Log.d(TAG, "set-cookie recv: ${raw.substringBefore('=').take(40)}")
         }
         runCatching { CookieManager.getInstance().flush() }
 
@@ -358,12 +371,19 @@ object HyWebViewHelper {
 
     /** OkHttp Response → WebResourceResponse（流式，不进内存，防 OOM） */
     private fun toWebResourceResponse(url: String, resp: okhttp3.Response): WebResourceResponse {
+        val isGoogle = GoogleEgressPool.isGoogleHost(hostOf(url))
         val headers = LinkedHashMap<String, String>()
         for ((name, value) in resp.headers) {
             when {
                 name.equals("Set-Cookie", ignoreCase = true) -> Unit // 已写回 CookieManager
                 name.equals("Content-Length", ignoreCase = true) -> Unit
                 name.equals("Transfer-Encoding", ignoreCase = true) -> Unit
+                // Google 3xx：Location 原样透传给 WebView，由
+                // shouldOverrideUrlLoading 接回本地转发（录制证实登录链
+                // 全是主框架 GET 跳转，吞掉重定向会卡死在原页面）。
+                // 非 Google 维持旧行为（跟随/包装在 intercept 内处理）。
+                name.equals("Location", ignoreCase = true) && isGoogle ->
+                    headers[name] = value
                 name.isNotEmpty() -> headers[name] = value
             }
         }
@@ -378,8 +398,9 @@ object HyWebViewHelper {
                 encoding = part.trim().substringAfter("=").trim()
             }
         }
-        // 3xx 兜底：跳数用完或无 Location，包装成 200 避免 WebView 抛异常
-        val code = if (resp.code in 300..399) 200 else resp.code
+        // 3xx：Google 域原样透传状态码+Location（见上）；其余维持兜底
+        // 包装成 200 避免 WebView 抛异常（旧行为）。
+        val code = if (!isGoogle && resp.code in 300..399) 200 else resp.code
         val contentLength = resp.body?.contentLength() ?: -1
         Log.d(TAG, "ECH GET ok: $code ${contentLength}b host=${hostOf(url)}")
         // 流式：body.byteStream() 直接给 WebView，不经过内存缓冲
