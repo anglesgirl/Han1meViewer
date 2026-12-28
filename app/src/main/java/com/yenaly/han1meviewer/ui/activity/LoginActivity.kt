@@ -640,7 +640,6 @@ $hcaptchaReplacements
 
     private fun targetHostOf(proxy: LocalLoginProxy): String =
         runCatching { java.net.URI(HANIME_BASE_URL).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "hanime1.me"
-        try {
 
     /**
      * 登录成功检测（co3 模型适配）：代理见过 POST /login 或 /register（armed）
