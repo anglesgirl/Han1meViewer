@@ -46,10 +46,10 @@ jobs:
 
       - name: Decode keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.YOUR_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Secret YOUR_KEYSTORE_BASE64 is not set"
+            echo "::error::Secret KEYSTORE_BASE64 is not set"
             exit 1
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore.jks
