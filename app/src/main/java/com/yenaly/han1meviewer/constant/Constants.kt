@@ -103,11 +103,16 @@ const val HANIME_BACKUP_MEDIA_CDN_HOST = "1497203185.rsc.cdn77.org"
 
 /**
  * javchu 视频媒体域名（用户 2026-12-28 提供）：javchu 的视频不用 hembed，
- * 走它自己的 cdn2020.com；图片仍共用 [HANIME_MEDIA_CDN_HOST]。
- * 本轮实测（多地 DoH + Globalping 20 节点）：cdn2020.com 裸域名全球无 A 记录，
- * 常见子域名亦不存在，暂无可收集的 IP 池，视频组按降级上线（只自动解析）。
+ * 走它自己的视频 CDN；图片仍共用 [HANIME_MEDIA_CDN_HOST]。
+ * 实际播放主机是 t33.cdn2020.com：Parser.fixAvCdnHost 仅在 javchu 站把
+ * t\d+.cdn2020.com 统一改写为 t33.cdn2020.com 后再解析，本组按改写后的
+ * 最终主机匹配。裸域名 cdn2020.com 全球无 A 记录（上一轮实测），勿改回裸域名。
+ * 本轮按 t33.cdn2020.com 重新收集（详见仓库根 cdn2020-t33-pool-report.md）：
+ * DNS 链 t33 → CNAME 6813f4e2f42.quantum-cdn.com → CNAME 0415bdbb2e.edge-schutt.com
+ * → 单个轮换 A（TTL 约 1 秒），无 AAAA；多来源合并仅 4 个 IPv4 且 PTR 全部为空，
+ * 无地域证据，按收集规格保持降级（hasBuiltinPool=false，只自动解析），不编造池。
  */
-const val JAVCHU_VIDEO_CDN_HOST = "cdn2020.com"
+const val JAVCHU_VIDEO_CDN_HOST = "t33.cdn2020.com"
 
 /** 站点标识：按主域名分流媒体优化选择与存储。 */
 enum class SiteKey(val storageKey: String) {

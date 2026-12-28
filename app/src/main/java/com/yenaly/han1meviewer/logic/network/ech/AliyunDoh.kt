@@ -58,8 +58,10 @@ object AliyunDoh {
     }
 
     /**
-     * 按指定媒体域名实时解析（IPv4，去重）。cdn2020 组未接入池时调用方不要用
-     * 本结果编造选择——该域名当前无 A 记录，正常解析兜底即可。
+     * 按指定媒体域名实时解析（IPv4，去重）。javchu 视频组当前按 t33.cdn2020.com
+     * 降级（PTR 全空、无合格池，见 cdn2020-t33-pool-report.md）：调用方只能用本结果
+     * 做「重新解析」类自动更新，不得据此编造手动选择、地域或 Top 结果；播放仍走
+     * 正常解析兜底。
      */
     @Throws(Exception::class)
     fun resolveHostIps(host: String): List<String> {
