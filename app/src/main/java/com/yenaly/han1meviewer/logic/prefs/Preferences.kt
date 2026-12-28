@@ -2,6 +2,9 @@ package com.yenaly.han1meviewer.logic.prefs
 
 import com.yenaly.han1meviewer.base.AppFontScale
 import com.yenaly.han1meviewer.constant.CDN_REGION_NODES
+import com.yenaly.han1meviewer.constant.SiteKey
+import com.yenaly.han1meviewer.constant.mediaCdnGroupForHost
+import com.yenaly.han1meviewer.constant.siteKeyOfUrl
 import com.yenaly.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import com.yenaly.han1meviewer.ui.player.PlayerDefaults
 import com.yenaly.han1meviewer.util.net.CookieString
@@ -213,30 +216,64 @@ object Preferences {
 
     /** 媒体 CDN 自动测速选最快开关（2026-12-05）。 */
     var mediaCdnAutoPick: Boolean
-        get() = s.network.mediaCdnAutoPick
-        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoPick = value)) }
+        get() = groupPrefs("hanme-hembed").autoPick
+        set(value) = updateMediaGroup("hanme-hembed") { it.copy(autoPick = value) }
 
     /** 自动测速选出的最快节点 IP。 */
     var mediaCdnAutoIp: String
-        get() = s.network.mediaCdnAutoIp
-        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIp = value)) }
+        get() = groupPrefs("hanme-hembed").autoIp
+        set(value) = updateMediaGroup("hanme-hembed") { it.copy(autoIp = value) }
 
     /** 自动测速选出的最快节点所在区域。 */
     var mediaCdnAutoIpRegion: String
-        get() = s.network.mediaCdnAutoIpRegion
-        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIpRegion = value)) }
-    /** hembed 内置池手动点选 IP（空=未手动，走自动解析/自动测速）。 */
+        get() = groupPrefs("hanme-hembed").autoRegion
+        set(value) = updateMediaGroup("hanme-hembed") { it.copy(autoRegion = value) }
+    // ---- 按组媒体偏好（站点+媒体域名分组，2026-12-28）----
+    // 旧全局 hembed 字段保留为 hanme-hembed 组的兼容委托：读写都落到分组存储，
+    // 迁移后旧字段不再是独立生效来源，保证现有调用点与真机已选 IP 不丢。
+    private fun groupPrefs(groupKey: String): MediaCdnGroupPrefs = s.network.groupPrefs(groupKey)
+    private fun setGroupPrefs(groupKey: String, prefs: MediaCdnGroupPrefs) {
+        AppDataStore.settings.set { it.copy(network = it.network.withGroupPrefs(groupKey, prefs)) }
+    }
+    fun mediaGroup(groupKey: String): MediaCdnGroupPrefs = groupPrefs(groupKey)
+    fun setMediaGroup(groupKey: String, prefs: MediaCdnGroupPrefs) = setGroupPrefs(groupKey, prefs)
+    fun updateMediaGroup(groupKey: String, transform: (MediaCdnGroupPrefs) -> MediaCdnGroupPrefs) {
+        setGroupPrefs(groupKey, transform(groupPrefs(groupKey)))
+    }
+    /** 当前站点（由当前主域名派生）。 */
+    val currentSite: SiteKey get() = siteKeyOfUrl(baseUrl)
+    /** 一次性迁移：旧全局 hembed 选择迁入 hanme-hembed 组（javchu 两组从空开始）。 */
+    fun ensureMediaCdnGroupsMigrated() {
+        if (s.network.mediaCdnGroupsMigrated) return
+        AppDataStore.settings.set { cur ->
+            val n = cur.network
+            if (n.mediaCdnGroupsMigrated) return@set cur
+            val legacy = MediaCdnGroupPrefs(
+                manualIp = n.hembedManualIp,
+                manualSource = n.hembedManualSource,
+                manualSelectedAtMs = n.hembedManualSelectedAtMs,
+                autoPick = n.mediaCdnAutoPick,
+                autoIp = n.mediaCdnAutoIp,
+                autoRegion = n.mediaCdnAutoIpRegion,
+            )
+            cur.copy(
+                network = n.withGroupPrefs("hanme-hembed", legacy)
+                    .copy(mediaCdnGroupsMigrated = true)
+            )
+        }
+    }
+    /** hembed 内置池手动点选 IP（hanme-hembed 组委托，兼容旧调用点）。 */
     var hembedManualIp: String
-        get() = s.network.hembedManualIp
-        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(hembedManualIp = value)) }
+        get() = groupPrefs("hanme-hembed").manualIp
+        set(value) = updateMediaGroup("hanme-hembed") { it.copy(manualIp = value) }
     /** 手动 IP 来源：builtin（内置池点选）/ manual-fill（手动补填）/ refresh（刷新发现）。 */
     var hembedManualSource: String
-        get() = s.network.hembedManualSource
-        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(hembedManualSource = value)) }
+        get() = groupPrefs("hanme-hembed").manualSource
+        set(value) = updateMediaGroup("hanme-hembed") { it.copy(manualSource = value) }
     /** 手动 IP 选中时间（毫秒），0=未选。 */
     var hembedManualSelectedAtMs: Long
-        get() = s.network.hembedManualSelectedAtMs
-        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(hembedManualSelectedAtMs = value)) }
+        get() = groupPrefs("hanme-hembed").manualSelectedAtMs
+        set(value) = updateMediaGroup("hanme-hembed") { it.copy(manualSelectedAtMs = value) }
 
     /** 诊断日志开关（2026-12-06）：开时把网络与播放流程记到 cacheDir/han1meviewer-diag.log，默认关。 */
     var diagLogEnabled: Boolean
@@ -244,23 +281,13 @@ object Preferences {
         set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(diagLogEnabled = value)) }
 
     /**
-     * 当前生效的媒体 CDN 节点 IP 列表。优先级：
-     * hembed 内置池手动点选 IP > 自动测速选出的最快 IP > 手动填写 > 所选区域的预设 IP。
-     * 返回空列表表示不指定，走正常 DoH 解析。
+     * 某媒体分组当前生效 IP 列表：手动 > 自动。
+     * hanme-hembed 组额外兜底全局自定义 IP / 区域预设（旧行为）；其余组为空走正常解析。
      */
-    val mediaCdnNodeIps: List<String>
-        get() {
-            // hembed 内置池手动点选最高优先级（用户明确点选的 IP 压过自动测速/区域预设）
-            val manual = hembedManualIp.trim()
-            if (manual.isNotEmpty()) {
-                return listOf(manual)
-            }
-            if (mediaCdnAutoPick) {
-                val autoIp = mediaCdnAutoIp.trim()
-                if (autoIp.isNotEmpty()) {
-                    return listOf(autoIp)
-                }
-            }
+    fun mediaCdnNodeIpsFor(groupKey: String): List<String> {
+        val eff = groupPrefs(groupKey).effectiveIps
+        if (eff.isNotEmpty()) return eff
+        if (groupKey == "hanme-hembed") {
             val custom = mediaCdnCustomIp.trim()
             if (custom.isNotEmpty()) {
                 return custom.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }
@@ -269,8 +296,25 @@ object Preferences {
             if (region.isNotEmpty()) {
                 return CDN_REGION_NODES.find { it.region == region }?.ips.orEmpty()
             }
-            return emptyList()
         }
+        return emptyList()
+    }
+
+    /**
+     * 当前站点下、某媒体域名的生效 IP 列表（EchDoh/HDns 按组匹配用）。
+     * 无对应组或组内无选择时返回空列表（走正常 DNS）。
+     */
+    fun mediaCdnNodeIpsForHost(host: String): List<String> {
+        val group = mediaCdnGroupForHost(host, currentSite) ?: return emptyList()
+        return mediaCdnNodeIpsFor(group.groupKey)
+    }
+
+    /**
+     * 兼容旧调用：当前站点 hanme 时的 hembed 生效列表。
+     * javchu 下解析 hembed 域名应走 mediaCdnNodeIpsForHost，新代码不要再用此属性。
+     */
+    val mediaCdnNodeIps: List<String>
+        get() = mediaCdnNodeIpsFor("hanme-hembed")
 
     val customHostsData: String
         get() = s.network.customHostsData

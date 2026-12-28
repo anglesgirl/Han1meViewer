@@ -50,6 +50,9 @@ import com.yenaly.han1meviewer.ui.navigation.rememberNavigationState
 import com.yenaly.han1meviewer.ui.navigation.settings.buildDomainOptions
 import com.yenaly.han1meviewer.ui.theme.HanimeTheme
 import com.yenaly.han1meviewer.ui.home.viewmodel.HomePageViewModel
+import com.yenaly.han1meviewer.ui.settings.screen.MediaCdnQuickPickPolicy
+import com.yenaly.han1meviewer.ui.settings.screen.MediaCdnQuickPickSheet
+import com.yenaly.han1meviewer.ui.settings.screen.MediaCdnRegionDialog
 import com.yenaly.han1meviewer.ui.yearinreview.YearInReviewPromptDialog
 import com.yenaly.han1meviewer.ui.yearinreview.YearInReviewSeason
 import com.yenaly.han1meviewer.util.analytics.HAnalytics
@@ -99,6 +102,19 @@ fun MainActivityContent(
         // 年度总结启动引导：上线季内每天最多一次；等使用须知与更新弹窗都结束再出现，避免叠两层弹窗
         val yearReviewPromptDecided = rememberSaveable { mutableStateOf(false) }
         var yearReviewPromptVisible by rememberSaveable { mutableStateOf(false) }
+        // 启动快速选择媒体节点：同进程只弹一次，排在使用须知/更新提示之后、年度总结之前；
+        // WiFi 与流量都弹（不按传输类型过滤），触发判定见 MediaCdnQuickPickPolicy。
+        val quickPickDecided = rememberSaveable { mutableStateOf(false) }
+        var quickPickVisible by rememberSaveable { mutableStateOf(false) }
+        var quickPickOpenFull by remember { mutableStateOf(false) }
+        val quickPickContext = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(usageNoticeVisible, pendingUpdate, settings) {
+            if (quickPickDecided.value || usageNoticeVisible || pendingUpdate != null) return@LaunchedEffect
+            quickPickDecided.value = true
+            if (MediaCdnQuickPickPolicy.shouldShow(quickPickContext)) {
+                quickPickVisible = true
+            }
+        }
         LaunchedEffect(usageNoticeVisible, pendingUpdate) {
             if (yearReviewPromptDecided.value || usageNoticeVisible || pendingUpdate != null) return@LaunchedEffect
             yearReviewPromptDecided.value = true
@@ -216,6 +232,22 @@ fun MainActivityContent(
                     },
                     onDeclined = { activity.finish() },
                 )
+                if (quickPickVisible) {
+                    MediaCdnQuickPickSheet(
+                        onDismiss = { quickPickVisible = false },
+                        onOpenFullPicker = {
+                            // 「更多节点」进完整选择：关弹层后打开同一个完整弹窗（双页签）。
+                            quickPickVisible = false
+                            quickPickOpenFull = true
+                        },
+                    )
+                }
+                if (quickPickOpenFull) {
+                    MediaCdnRegionDialog(
+                        onDismiss = { quickPickOpenFull = false },
+                        onSelectRegion = { quickPickOpenFull = false },
+                    )
+                }
                 YearInReviewPromptDialog(
                     visible = yearReviewPromptVisible,
                     year = YearInReviewSeason.defaultReportYear(LocalDate.now()),

@@ -2,8 +2,7 @@ package com.yenaly.han1meviewer.logic.network
 
 import android.os.SystemClock
 import android.util.Log
-import com.yenaly.han1meviewer.constant.HANIME_BACKUP_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.constant.HANIME_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.constant.mediaCdnGroupForHost
 import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
 import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.prefs.Preferences
@@ -112,15 +111,11 @@ class HDns : Dns {
             }
         }
 
-        // 媒体 CDN 选区节点 IP：用户选了区域（或手动填了 IP）后，
-        // vdownload.hembed.com / 1497203185.rsc.cdn77.org 优先解析到指定节点，
-        // 后面接正常解析结果兜底（手动 IP 失效时本次连接自动尝试下一个）。
-        // 图片和视频都是这个 host，选区对两者都生效；SNI/证书仍按原域名。
-        val lowerHost = hostname.lowercase()
-        if (lowerHost == HANIME_MEDIA_CDN_HOST.lowercase() ||
-            lowerHost == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
-        ) {
-            val nodeIps = Preferences.mediaCdnNodeIps
+        // 媒体 CDN 节点 IP：按当前站点分组匹配（hanme-hembed / javchu-hembed / javchu-cdn2020），
+        // 组内手动 > 自动，命中组优先指定 IP，后接正常解析兜底；SNI/证书仍按原域名。
+        val group = mediaCdnGroupForHost(hostname, Preferences.currentSite)
+        if (group != null) {
+            val nodeIps = Preferences.mediaCdnNodeIpsFor(group.groupKey)
             if (nodeIps.isNotEmpty()) {
                 val pinned = nodeIps.mapNotNull {
                     runCatching { InetAddress.getByName(it) }.getOrNull()
@@ -128,7 +123,7 @@ class HDns : Dns {
                 if (pinned.isNotEmpty()) {
                     val fallback = resolveNormal(hostname)
                     val merged = (pinned + fallback).distinctBy { it.hostAddress }
-                    DiagLog.log("dns", "$hostname pinned=${pinned.mapNotNull { it.hostAddress }} fallback=${fallback.size} -> ${merged.mapNotNull { it.hostAddress }}")
+                    DiagLog.log("dns", "$hostname group=${group.groupKey} pinned=${pinned.mapNotNull { it.hostAddress }} fallback=${fallback.size} -> ${merged.mapNotNull { it.hostAddress }}")
                     return merged.map {
                         InetAddress.getByAddress(hostname, it.address)
                     }
@@ -219,13 +214,10 @@ class HDns : Dns {
         if (host == GETCHU_HOSTNAME) {
             return getchuIps.distinct()
         }
-        // hembed 内置池手动点选 / 媒体 CDN 指定节点：两域名优先返回指定 IP，
-        // 后接正常解析兜底（与 lookup 同口径，手动失效时自动试下一个）。
-        val lowerHost2 = host.lowercase()
-        if (lowerHost2 == HANIME_MEDIA_CDN_HOST.lowercase() ||
-            lowerHost2 == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
-        ) {
-            val nodeIps2 = Preferences.mediaCdnNodeIps
+        // 媒体 CDN 指定节点（按当前站分组）：优先返回组内生效 IP，后接正常解析兜底。
+        val group2 = mediaCdnGroupForHost(host, Preferences.currentSite)
+        if (group2 != null) {
+            val nodeIps2 = Preferences.mediaCdnNodeIpsFor(group2.groupKey)
             if (nodeIps2.isNotEmpty()) {
                 val fallback = runCatching { resolveNormal(host) }
                     .getOrDefault(emptyList())

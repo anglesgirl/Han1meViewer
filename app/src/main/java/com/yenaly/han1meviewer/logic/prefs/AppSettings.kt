@@ -68,6 +68,12 @@ data class NetworkSettings(
     val hembedManualIp: String = "",
     val hembedManualSource: String = "",
     val hembedManualSelectedAtMs: Long = 0L,
+    // 按「站点+媒体域名」分组的媒体优化选择（2026-12-28）：三组独立存，
+    // 键为 hanme-hembed / javchu-cdn2020 / javchu-hembed，互不覆盖。
+    // 上面旧全局字段仅作一次性迁移源（迁入 hanme-hembed 后不再作为生效来源）。
+    val mediaCdnGroups: Map<String, MediaCdnGroupPrefs> = emptyMap(),
+    // 分组迁移是否已执行（旧全局 hembed 选择迁入 hanme-hembed）。
+    val mediaCdnGroupsMigrated: Boolean = false,
     // 诊断日志开关（2026-12-06，用户令）：开时把网络与播放流程记到
     // cacheDir/han1meviewer-diag.log，默认关（正式版绝不能默认开）。
     val diagLogEnabled: Boolean = false,
@@ -98,6 +104,56 @@ data class NetworkSettings(
         val uri = toUri()
         return "${uri.scheme}://${uri.encodedAuthority}"
     }
+
+    /** 某媒体分组的偏好（无记录返回空偏好）。 */
+    fun groupPrefs(groupKey: String): MediaCdnGroupPrefs =
+        mediaCdnGroups[groupKey] ?: MediaCdnGroupPrefs()
+
+    /** 写入某媒体分组偏好，返回新设置（其余分组不变）。 */
+    fun withGroupPrefs(groupKey: String, prefs: MediaCdnGroupPrefs): NetworkSettings =
+        copy(mediaCdnGroups = mediaCdnGroups + (groupKey to prefs))
+}
+
+/** 一条上次测速结果快照（IP + TCP 延迟毫秒，null=不可达）。 */
+@Serializable
+data class MediaCdnTopResult(
+    val ip: String = "",
+    val region: String = "",
+    val latencyMs: Long? = null,
+)
+
+/**
+ * 单个媒体分组（站点+媒体域名）的优化选择：
+ * 手动固定（manual*）> 自动最快（auto*）。
+ * [lastTop] 是上次测速的 Top 结果快照，供启动快速选择免测速直接展示。
+ */
+@Serializable
+data class MediaCdnGroupPrefs(
+    val manualIp: String = "",
+    val manualSource: String = "",
+    val manualSelectedAtMs: Long = 0L,
+    val autoPick: Boolean = false,
+    val autoIp: String = "",
+    val autoRegion: String = "",
+    val lastTop: List<MediaCdnTopResult> = emptyList(),
+    val lastTestedAtMs: Long = 0L,
+    val lastNetSignature: String = "",
+) {
+    /** 该组当前生效 IP 列表（手动 > 自动）；空表示走正常 DNS 解析。 */
+    val effectiveIps: List<String>
+        get() {
+            val m = manualIp.trim()
+            if (m.isNotEmpty()) return listOf(m)
+            if (autoPick) {
+                val a = autoIp.trim()
+                if (a.isNotEmpty()) return listOf(a)
+            }
+            return emptyList()
+        }
+
+    /** 是否已有任何选择记录（手动或自动）。 */
+    val hasSelection: Boolean
+        get() = manualIp.isNotBlank() || (autoPick && autoIp.isNotBlank())
 }
 
 @Serializable

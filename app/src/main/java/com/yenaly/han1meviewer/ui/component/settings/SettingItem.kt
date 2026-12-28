@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yenaly.han1meviewer.R
@@ -151,6 +152,8 @@ fun SettingNavigationItem(
     valueText: String? = null,
     iconRes: Int? = null,
     enabled: Boolean = true,
+    // 值在标题下（网络页美化）：值不再挤在标题右侧同一行，长值单行省略不换行撑破布局。
+    valueBelowTitle: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -174,6 +177,15 @@ fun SettingNavigationItem(
                 style = MaterialTheme.typography.titleSmall,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (valueBelowTitle && !valueText.isNullOrBlank()) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (!summary.isNullOrBlank()) {
                 Text(
                     text = summary,
@@ -182,11 +194,13 @@ fun SettingNavigationItem(
                 )
             }
         }
-        if (!valueText.isNullOrBlank()) {
+        if (!valueBelowTitle && !valueText.isNullOrBlank()) {
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)

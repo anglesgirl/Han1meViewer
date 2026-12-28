@@ -4,8 +4,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
-import com.yenaly.han1meviewer.constant.HANIME_BACKUP_MEDIA_CDN_HOST
-import com.yenaly.han1meviewer.constant.HANIME_MEDIA_CDN_HOST
+import com.yenaly.han1meviewer.constant.mediaCdnGroupForHost
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.logic.network.DohConfig
 import okhttp3.Dns
@@ -262,28 +261,25 @@ object EchDoh {
     private data class DnsEntry(val addrs: List<InetAddress>, val expireAt: Long)
 
     fun resolve(host: String): List<InetAddress> {
-        // 媒体 CDN 自定义节点 IP：用户在设置中选择区域或手动填写后，
-        // 两个等价域名（vdownload.hembed.com / 1497203185.rsc.cdn77.org）优先用指定 IP，
-        // 后面接正常 DNS 解析结果兜底（手动 IP 失效时本次连接自动尝试下一个）。
+        // 媒体 CDN 节点 IP：按当前站点分组匹配（hanme-hembed / javchu-hembed / javchu-cdn2020），
+        // 组内手动 > 自动，命中组优先用指定 IP，后面接正常解析兜底（失效自动试下一个）。
         // SNI/证书仍按原域名；vdownload-N 子域不在此范围。
-        val lowerHost = host.lowercase()
-        if (lowerHost == HANIME_MEDIA_CDN_HOST.lowercase() ||
-            lowerHost == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
-        ) {
-            val nodeIps = Preferences.mediaCdnNodeIps
+        val group = mediaCdnGroupForHost(host, Preferences.currentSite)
+        if (group != null) {
+            val nodeIps = Preferences.mediaCdnNodeIpsFor(group.groupKey)
             if (nodeIps.isNotEmpty()) {
                 val pinned = nodeIps.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
                 // 正常解析兜底：走下面的缓存/DoH 解析取结果，拼在手动 IP 后面去重。
                 val fallback = resolveViaDoh(host)
                 val merged = (pinned + fallback).distinctBy { it.hostAddress }
                 if (merged.isNotEmpty()) {
-                    val manualIp = Preferences.hembedManualIp.trim()
+                    val manualIp = Preferences.mediaGroup(group.groupKey).manualIp.trim()
                     if (manualIp.isNotEmpty()) {
-                        EchTrace.event("hembed 手动 IP 生效 $host -> ${merged.joinToString { it.hostAddress ?: "?" }} (首选=${pinned.firstOrNull()?.hostAddress}, source=${Preferences.hembedManualSource}, 兜底=${fallback.size}个)")
+                        EchTrace.event("${group.groupKey} 手动 IP 生效 $host -> ${merged.joinToString { it.hostAddress ?: "?" }} (首选=${pinned.firstOrNull()?.hostAddress}, source=${Preferences.mediaGroup(group.groupKey).manualSource}, 兜底=${fallback.size}个)")
                     } else {
-                        EchTrace.event("CDN 节点 IP 直连 $host -> ${merged.joinToString { it.hostAddress ?: "?" }}")
+                        EchTrace.event("CDN 节点 IP 直连[${group.groupKey}] $host -> ${merged.joinToString { it.hostAddress ?: "?" }}")
                     }
-                    DiagLog.log("dns", "$host pinned=${pinned.mapNotNull { it.hostAddress }} fallback=${fallback.size} -> ${merged.mapNotNull { it.hostAddress }}")
+                    DiagLog.log("dns", "$host group=${group.groupKey} pinned=${pinned.mapNotNull { it.hostAddress }} fallback=${fallback.size} -> ${merged.mapNotNull { it.hostAddress }}")
                     return merged
                 }
             }

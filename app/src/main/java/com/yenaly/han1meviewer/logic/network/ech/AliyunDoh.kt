@@ -54,7 +54,16 @@ object AliyunDoh {
      */
     @Throws(Exception::class)
     fun resolveMediaCdnIps(): List<String> {
-        return dns.lookup(HANIME_MEDIA_CDN_HOST)
+        return resolveHostIps(HANIME_MEDIA_CDN_HOST)
+    }
+
+    /**
+     * 按指定媒体域名实时解析（IPv4，去重）。cdn2020 组未接入池时调用方不要用
+     * 本结果编造选择——该域名当前无 A 记录，正常解析兜底即可。
+     */
+    @Throws(Exception::class)
+    fun resolveHostIps(host: String): List<String> {
+        return dns.lookup(host)
             .map { it.hostAddress }
             .filter { it.contains('.') }
             .distinct()

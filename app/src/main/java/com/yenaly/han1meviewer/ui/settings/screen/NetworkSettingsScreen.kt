@@ -262,11 +262,14 @@ fun NetworkSettingsScreen(
         contentPadding = PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        item { SettingsGroupTitle(stringResource(R.string.network_group_site)) }
+
         item {
             SettingNavigationItem(
                 title = stringResource(R.string.domain_name),
                 valueText = state.domainDisplay,
-                iconRes = R.drawable.baseline_domain_24,
+                valueBelowTitle = true,
+                iconRes = R.drawable.ic_baseline_language_24,
                 onClick = { dialog = NetworkEditDialog.Domain },
             )
         }
@@ -274,8 +277,8 @@ fun NetworkSettingsScreen(
         item {
             SettingNavigationItem(
                 title = stringResource(R.string.custom_mirror_site),
-                summary = if (useCustomMirrorSite && customMirrorSite.isNotBlank()) customMirrorSite else stringResource(R.string.custom_mirror_site_hint),
-                iconRes = R.drawable.baseline_domain_24,
+                summary = if (useCustomMirrorSite && customMirrorSite.isNotBlank()) customMirrorSite else stringResource(R.string.custom_mirror_site_short),
+                iconRes = R.drawable.baseline_add_link_24,
                 onClick = { dialog = NetworkEditDialog.CustomMirrorSite },
             )
         }
@@ -288,6 +291,8 @@ fun NetworkSettingsScreen(
                 onClick = { dialog = NetworkEditDialog.Proxy },
             )
         }
+
+        item { SettingsGroupTitle(stringResource(R.string.network_group_media)) }
 
         item {
             SettingNavigationItem(
@@ -305,7 +310,8 @@ fun NetworkSettingsScreen(
                 } else {
                     state.mediaCdnRegionSummary
                 },
-                iconRes = R.drawable.baseline_domain_24,
+                valueBelowTitle = true,
+                iconRes = R.drawable.baseline_speed_24,
                 onClick = { dialog = NetworkEditDialog.MediaCdnRegion },
             )
         }
@@ -313,20 +319,22 @@ fun NetworkSettingsScreen(
         item {
             SettingSwitchItem(
                 title = stringResource(R.string.use_backup_media_cdn),
-                summary = stringResource(R.string.use_backup_media_cdn_summary),
+                summary = stringResource(R.string.use_backup_media_cdn_short),
                 checked = useBackupMediaCdn,
-                iconRes = R.drawable.baseline_domain_24,
+                iconRes = R.drawable.ic_ext_link,
                 onCheckedChange = onUseBackupMediaCdnChange,
             )
         }
+
+        item { SettingsGroupTitle(stringResource(R.string.network_group_diag)) }
 
         item {
             var diagLog by rememberSaveable { mutableStateOf(Preferences.diagLogEnabled) }
             SettingSwitchItem(
                 title = stringResource(R.string.diag_log),
-                summary = stringResource(R.string.diag_log_summary),
+                summary = stringResource(R.string.diag_log_short),
                 checked = diagLog,
-                iconRes = R.drawable.baseline_domain_24,
+                iconRes = R.drawable.ic_baseline_list_24,
                 onCheckedChange = {
                     diagLog = it
                     if (it) {
@@ -346,7 +354,7 @@ fun NetworkSettingsScreen(
             SettingNavigationItem(
                 title = stringResource(R.string.share_diag_log),
                 summary = stringResource(R.string.share_diag_log_summary),
-                iconRes = R.drawable.baseline_domain_24,
+                iconRes = R.drawable.baseline_share_24,
                 onClick = {
                     if (!DiagLog.hasContent()) {
                         GlobalToasts.show(
@@ -365,7 +373,7 @@ fun NetworkSettingsScreen(
         item {
             SettingSwitchItem(
                 title = stringResource(R.string.use_built_in_hosts),
-                summary = stringResource(R.string.use_built_in_hosts_summary),
+                summary = stringResource(R.string.use_built_in_hosts_short),
                 checked = state.useBuiltInHosts,
                 iconRes = R.drawable.baseline_hosts_24,
                 onCheckedChange = onUseBuiltInHostsChange,
@@ -444,6 +452,61 @@ private enum class BuiltinFilter {
     ALL, REACHABLE, IPV4, IPV6
 }
 
+/**
+ * 单行 IP 选择（弹窗完整版与启动快速版共用）：单选圈 + IP + 地域/状态 + TCP 延迟，
+ * 最快与上次标记。延迟颜色口径与弹窗既有实现一致（<300 绿、≤1000 黄、余红）。
+ */
+@Composable
+fun CdnIpRow(
+    ip: String,
+    subtitle: String? = null,
+    latencyMs: Long? = null,
+    tested: Boolean = true,
+    isFastest: Boolean = false,
+    isLast: Boolean = false,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val fastestText = stringResource(R.string.media_cdn_fastest)
+    val lastText = stringResource(R.string.media_cdn_quick_last)
+    val timeoutText = stringResource(R.string.media_cdn_latency_timeout)
+    Row(
+        Modifier.fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(ip, color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified, style = MaterialTheme.typography.bodyMedium)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+        }
+        if (isLast) {
+            Text(lastText, color = Color.Gray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
+        }
+        if (isFastest) {
+            Text(fastestText, color = Color(0xFF4CAF50), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
+        }
+        Text(
+            text = when {
+                !tested -> "..."
+                latencyMs == null -> timeoutText
+                else -> "${latencyMs}ms"
+            },
+            color = when {
+                !tested || latencyMs == null -> Color.Gray
+                isFastest || latencyMs < 300 -> Color(0xFF4CAF50)
+                latencyMs <= 1000 -> Color(0xFFFFA000)
+                else -> Color(0xFFF44336)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
 // 内置池测速结果内存缓存：30 分钟内复用；网络签名变化自动失效。
 private object BuiltinProbeCache {
     const val TTL_MS = 30 * 60 * 1000L
@@ -474,19 +537,25 @@ private fun currentNetSignature(context: Context): String {
 }
 
 @Composable
-private fun MediaCdnRegionDialog(
+fun MediaCdnRegionDialog(
     onDismiss: () -> Unit,
     onSelectRegion: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentManual = Preferences.hembedManualIp.trim()
+    // 按当前站取组：javchu 编辑 javchu-hembed，hanme 编辑 hanme-hembed。
+    val dlgGroupKeyInit = when (Preferences.currentSite) {
+        com.yenaly.han1meviewer.constant.SiteKey.JAVCHU -> "javchu-hembed"
+        else -> "hanme-hembed"
+    }
+    val dlgInit = Preferences.mediaGroup(dlgGroupKeyInit)
+    val currentManual = dlgInit.manualIp.trim()
     // 默认页签：停在当前生效来源对应的页签，没有生效则停阿里云页签。
     var tab by remember {
         mutableStateOf(
             when {
                 currentManual.isNotEmpty() -> MediaCdnTab.BUILTIN
-                Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank() -> MediaCdnTab.ALIYUN
+                dlgInit.autoPick && dlgInit.autoIp.isNotBlank() -> MediaCdnTab.ALIYUN
                 else -> MediaCdnTab.ALIYUN
             }
         )
@@ -684,7 +753,14 @@ private fun MediaCdnRegionDialog(
     }
 
     fun selectNoPin() {
-        Preferences.mediaCdnAutoPick = false
+        // 只清当前站 hembed 组的自动/手动层，不动另一站与视频组。
+        val key = when (Preferences.currentSite) {
+            com.yenaly.han1meviewer.constant.SiteKey.JAVCHU -> "javchu-hembed"
+            else -> "hanme-hembed"
+        }
+        Preferences.updateMediaGroup(key) {
+            it.copy(manualIp = "", manualSource = "", manualSelectedAtMs = 0L, autoPick = false, autoIp = "", autoRegion = "")
+        }
         onSelectRegion("")
     }
 
@@ -702,17 +778,37 @@ private fun MediaCdnRegionDialog(
         text = {
             Column {
                 // 当前生效摘要
+                // 按当前站分组摘要：hanme 看 hanme-hembed，javchu 两组分别显示。
+                // 弹窗内编辑当前站 hembed 组（视频 cdn2020 组降级只读，见下方说明）。
+                val dlgGroupKey = when (Preferences.currentSite) {
+                    com.yenaly.han1meviewer.constant.SiteKey.JAVCHU -> "javchu-hembed"
+                    else -> "hanme-hembed"
+                }
+                val dlgPrefs = Preferences.mediaGroup(dlgGroupKey)
                 val summary = when {
-                    Preferences.hembedManualIp.isNotBlank() ->
-                        stringResource(R.string.media_cdn_current_manual, Preferences.hembedManualIp, Preferences.hembedManualSource)
-                    Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank() ->
-                        stringResource(R.string.media_cdn_current_auto, Preferences.mediaCdnAutoIpRegion, Preferences.mediaCdnAutoIp)
-                    Preferences.mediaCdnNodeIps.isNotEmpty() ->
-                        stringResource(R.string.media_cdn_current_pinned, Preferences.mediaCdnNodeIps.joinToString())
+                    dlgPrefs.manualIp.isNotBlank() ->
+                        stringResource(R.string.media_cdn_current_manual, dlgPrefs.manualIp, dlgPrefs.manualSource)
+                    dlgPrefs.autoPick && dlgPrefs.autoIp.isNotBlank() ->
+                        stringResource(R.string.media_cdn_current_auto, dlgPrefs.autoRegion, dlgPrefs.autoIp)
+                    Preferences.mediaCdnNodeIpsFor(dlgGroupKey).isNotEmpty() ->
+                        stringResource(R.string.media_cdn_current_pinned, Preferences.mediaCdnNodeIpsFor(dlgGroupKey).joinToString())
                     else -> stringResource(R.string.media_cdn_current_none)
                 }
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 Spacer(Modifier.height(8.dp))
+                if (Preferences.currentSite == com.yenaly.han1meviewer.constant.SiteKey.JAVCHU) {
+                    Text(
+                        stringResource(R.string.media_cdn_degraded_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    TextButton(onClick = {
+                        Preferences.updateMediaGroup("javchu-cdn2020") { it.copy(autoPick = false, autoIp = "", autoRegion = "") }
+                    }) {
+                        Text(stringResource(R.string.media_cdn_re_resolve))
+                    }
+                }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = tab == MediaCdnTab.ALIYUN,
@@ -764,36 +860,14 @@ private fun MediaCdnRegionDialog(
                         Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                             resolvedIps.forEach { ip ->
                                 val result = aliyunResults.firstOrNull { it.ip == ip }
-                                val isFastest = fastestAliyun?.ip == ip
-                                val isSelected = selectedAliyun == ip
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .selectable(selected = isSelected, onClick = { selectedAliyun = ip; autoSelected = false })
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(selected = isSelected, onClick = { selectedAliyun = ip; autoSelected = false })
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(ip, Modifier.weight(1f), color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified)
-                                    if (isFastest) {
-                                        Text(stringResource(R.string.media_cdn_fastest), color = Color(0xFF4CAF50), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
-                                    }
-                                    Text(
-                                        text = when {
-                                            result == null -> "..."
-                                            result.latencyMs == null -> stringResource(R.string.media_cdn_latency_timeout)
-                                            else -> "${result.latencyMs}ms"
-                                        },
-                                        color = when {
-                                            result?.latencyMs == null -> Color.Gray
-                                            isFastest -> Color(0xFF4CAF50)
-                                            result.latencyMs < 300 -> Color(0xFF4CAF50)
-                                            result.latencyMs <= 1000 -> Color(0xFFFFA000)
-                                            else -> Color(0xFFF44336)
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
+                                CdnIpRow(
+                                    ip = ip,
+                                    latencyMs = result?.latencyMs,
+                                    tested = result != null,
+                                    isFastest = fastestAliyun?.ip == ip,
+                                    selected = selectedAliyun == ip,
+                                    onClick = { selectedAliyun = ip; autoSelected = false },
+                                )
                             }
                         }
                     }
@@ -863,54 +937,34 @@ private fun MediaCdnRegionDialog(
                     ) {
                         items(shown, key = { it.ip }) { item ->
                             val r = resultByIp[item.ip]
-                            val isFastest = fastestBuiltin?.ip == item.ip
-                            val isSelected = selectedBuiltin == item.ip
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .selectable(selected = isSelected, onClick = { selectedBuiltin = item.ip; autoSelected = false })
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = isSelected, onClick = { selectedBuiltin = item.ip; autoSelected = false })
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.ip, color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        text = item.regionZh +
-                                            (if (item.code.isNotBlank()) " (${item.code})" else "") +
-                                            (if (item.isV6) " · IPv6" else ""),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.Gray,
-                                    )
-                                }
-                                if (isFastest) {
-                                    Text(stringResource(R.string.media_cdn_fastest), color = Color(0xFF4CAF50), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
-                                }
-                                Text(
-                                    text = when {
-                                        r == null -> "..."
-                                        r.latencyMs == null -> stringResource(R.string.media_cdn_latency_timeout)
-                                        else -> "${r.latencyMs}ms"
-                                    },
-                                    color = when {
-                                        r?.latencyMs == null -> Color.Gray
-                                        isFastest -> Color(0xFF4CAF50)
-                                        r.latencyMs < 300 -> Color(0xFF4CAF50)
-                                        r.latencyMs <= 1000 -> Color(0xFFFFA000)
-                                        else -> Color(0xFFF44336)
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
+                            CdnIpRow(
+                                ip = item.ip,
+                                subtitle = item.regionZh +
+                                    (if (item.code.isNotBlank()) " (${item.code})" else "") +
+                                    (if (item.isV6) " · IPv6" else ""),
+                                latencyMs = r?.latencyMs,
+                                tested = r != null,
+                                isFastest = fastestBuiltin?.ip == item.ip,
+                                isLast = item.ip == dlgPrefs.manualIp,
+                                selected = selectedBuiltin == item.ip,
+                                onClick = { selectedBuiltin = item.ip; autoSelected = false },
+                            )
                         }
                     }
-                    TextButton(onClick = { refreshPool() }, enabled = !refreshingPool && !builtinTesting) {
-                        Text(if (refreshingPool) stringResource(R.string.media_cdn_refreshing_pool) else stringResource(R.string.media_cdn_refresh_pool))
+                    // 「更多」折叠：刷新池与补填单个 IP 收进去，默认不占版面。
+                    var showMore by remember { mutableStateOf(false) }
+                    TextButton(onClick = { showMore = !showMore }) {
+                        Text(stringResource(R.string.media_cdn_more_actions))
                     }
-                    TextButton(onClick = { showManualFill = !showManualFill }) {
-                        Text(if (showManualFill) stringResource(R.string.media_cdn_manual_collapse) else stringResource(R.string.media_cdn_manual_fill))
+                    if (showMore) {
+                        TextButton(onClick = { refreshPool() }, enabled = !refreshingPool && !builtinTesting) {
+                            Text(if (refreshingPool) stringResource(R.string.media_cdn_refreshing_pool) else stringResource(R.string.media_cdn_refresh_pool))
+                        }
+                        TextButton(onClick = { showManualFill = !showManualFill }) {
+                            Text(if (showManualFill) stringResource(R.string.media_cdn_manual_collapse) else stringResource(R.string.media_cdn_manual_fill))
+                        }
                     }
-                    if (showManualFill) {
+                    if (showMore && showManualFill) {
                         OutlinedTextField(
                             value = manualIpText,
                             onValueChange = { manualIpText = it },
@@ -938,6 +992,9 @@ private fun MediaCdnRegionDialog(
                     }
                 }
 
+                androidx.compose.material3.HorizontalDivider(
+                    modifier = Modifier.padding(top = 10.dp),
+                )
                 Text(
                     stringResource(R.string.media_cdn_scope_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -980,18 +1037,26 @@ private fun MediaCdnRegionDialog(
                     TextButton(
                         onClick = {
                             val ip = selIp ?: return@TextButton
+                            val key = when (Preferences.currentSite) {
+                                com.yenaly.han1meviewer.constant.SiteKey.JAVCHU -> "javchu-hembed"
+                                else -> "hanme-hembed"
+                            }
                             if (selTab == MediaCdnTab.ALIYUN) {
-                                Preferences.hembedManualIp = ""
-                                Preferences.hembedManualSource = ""
-                                Preferences.hembedManualSelectedAtMs = 0L
-                                Preferences.mediaCdnAutoPick = true
-                                Preferences.mediaCdnAutoIp = ip
-                                Preferences.mediaCdnAutoIpRegion = AliyunDoh.RESOLVE_REGION
+                                Preferences.updateMediaGroup(key) {
+                                    it.copy(
+                                        manualIp = "", manualSource = "", manualSelectedAtMs = 0L,
+                                        autoPick = true, autoIp = ip, autoRegion = AliyunDoh.RESOLVE_REGION,
+                                    )
+                                }
                             } else {
                                 val info = allBuiltin.firstOrNull { it.ip == ip }
-                                Preferences.hembedManualIp = ip
-                                Preferences.hembedManualSource = if (info != null) "builtin" else "manual-fill"
-                                Preferences.hembedManualSelectedAtMs = System.currentTimeMillis()
+                                Preferences.updateMediaGroup(key) {
+                                    it.copy(
+                                        manualIp = ip,
+                                        manualSource = if (info != null) "builtin" else "manual-fill",
+                                        manualSelectedAtMs = System.currentTimeMillis(),
+                                    )
+                                }
                             }
                             onDismiss()
                         },

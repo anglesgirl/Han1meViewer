@@ -102,6 +102,78 @@ const val HANIME_MEDIA_CDN_HOST = "vdownload.hembed.com"
 const val HANIME_BACKUP_MEDIA_CDN_HOST = "1497203185.rsc.cdn77.org"
 
 /**
+ * javchu 视频媒体域名（用户 2026-12-28 提供）：javchu 的视频不用 hembed，
+ * 走它自己的 cdn2020.com；图片仍共用 [HANIME_MEDIA_CDN_HOST]。
+ * 本轮实测（多地 DoH + Globalping 20 节点）：cdn2020.com 裸域名全球无 A 记录，
+ * 常见子域名亦不存在，暂无可收集的 IP 池，视频组按降级上线（只自动解析）。
+ */
+const val JAVCHU_VIDEO_CDN_HOST = "cdn2020.com"
+
+/** 站点标识：按主域名分流媒体优化选择与存储。 */
+enum class SiteKey(val storageKey: String) {
+    HANME("hanme"),
+    JAVCHU("javchu"),
+}
+
+/**
+ * 一组媒体优化对象：某个站下的某个媒体域名。
+ * [groupKey] 是存储分组键（站点+媒体域名），如 hanme-hembed / javchu-cdn2020 / javchu-hembed。
+ * [hosts] 是该组覆盖的媒体域名（精确匹配，小写比较）。
+ * [hasBuiltinPool] 是否已有内置静态 IP 池（cdn2020 收集完成后置 true 并接入池数据）。
+ */
+data class MediaCdnGroup(
+    val groupKey: String,
+    val site: SiteKey,
+    val kind: String,
+    val primaryHost: String,
+    val hosts: Set<String>,
+    val hasBuiltinPool: Boolean,
+)
+
+val MEDIA_CDN_GROUPS: List<MediaCdnGroup> = listOf(
+    MediaCdnGroup(
+        groupKey = "hanme-hembed",
+        site = SiteKey.HANME,
+        kind = "hembed",
+        primaryHost = HANIME_MEDIA_CDN_HOST,
+        hosts = setOf(HANIME_MEDIA_CDN_HOST, HANIME_BACKUP_MEDIA_CDN_HOST),
+        hasBuiltinPool = true,
+    ),
+    MediaCdnGroup(
+        groupKey = "javchu-cdn2020",
+        site = SiteKey.JAVCHU,
+        kind = "cdn2020",
+        primaryHost = JAVCHU_VIDEO_CDN_HOST,
+        hosts = setOf(JAVCHU_VIDEO_CDN_HOST),
+        hasBuiltinPool = false,
+    ),
+    MediaCdnGroup(
+        groupKey = "javchu-hembed",
+        site = SiteKey.JAVCHU,
+        kind = "hembed",
+        primaryHost = HANIME_MEDIA_CDN_HOST,
+        hosts = setOf(HANIME_MEDIA_CDN_HOST, HANIME_BACKUP_MEDIA_CDN_HOST),
+        hasBuiltinPool = true,
+    ),
+)
+
+/** 当前主域名 URL 对应的站点；无法识别时默认 hanme（与旧行为一致）。 */
+fun siteKeyOfUrl(url: String): SiteKey {
+    val lower = url.lowercase()
+    return if (lower.contains("javchu.com")) SiteKey.JAVCHU else SiteKey.HANME
+}
+
+/** 某站点下全部媒体优化组（hanme 只有 hembed 一组；javchu 视频组在前、图片组在后）。 */
+fun mediaCdnGroupsFor(site: SiteKey): List<MediaCdnGroup> =
+    MEDIA_CDN_GROUPS.filter { it.site == site }
+
+/** 按被解析的媒体域名 + 当前站点找分组；解析不了就返回 null（走正常 DNS）。 */
+fun mediaCdnGroupForHost(host: String, site: SiteKey): MediaCdnGroup? {
+    val lower = host.lowercase()
+    return MEDIA_CDN_GROUPS.firstOrNull { it.site == site && lower in it.hosts }
+}
+
+/**
  * 啟用備用媒體 CDN 後，將回應內容中的媒體（圖片 / 影片）CDN 主機替換為備用主機。
  */
 fun String.replaceBackupMediaCdnHost(): String {

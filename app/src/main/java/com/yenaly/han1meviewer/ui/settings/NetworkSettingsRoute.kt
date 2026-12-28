@@ -411,13 +411,23 @@ private fun buildNetworkSettingsUiState(settings: AppSettings, context: Context)
 }
 
 
-private fun buildMediaCdnSummary(): String {
-    val manual = Preferences.hembedManualIp.trim()
+/** 单组短摘要：手动 > 自动 > 组兜底（仅 hanme-hembed）> 未指定。手动优先语义不变。 */
+private fun groupSummaryShort(groupKey: String): String {
+    val p = Preferences.mediaGroup(groupKey)
+    val manual = p.manualIp.trim()
     if (manual.isNotEmpty()) return "手动固定 IP：$manual"
-    val ips = Preferences.mediaCdnNodeIps
+    if (p.autoPick && p.autoIp.isNotBlank()) return "自动测速：${p.autoRegion} ${p.autoIp}".trim()
+    val ips = Preferences.mediaCdnNodeIpsFor(groupKey)
     if (ips.isEmpty()) return "未指定（走正常 DNS 解析）"
-    val region = Preferences.mediaCdnRegion
+    val region = if (groupKey == "hanme-hembed") Preferences.mediaCdnRegion else ""
     return if (region.isNotEmpty()) "$region (${ips.size} 个 IP)" else "${ips.size} 个 IP"
+}
+
+private fun buildMediaCdnSummary(): String {
+    return when (Preferences.currentSite) {
+        com.yenaly.han1meviewer.constant.SiteKey.JAVCHU -> "视频：${groupSummaryShort("javchu-cdn2020")}；图片：${groupSummaryShort("javchu-hembed")}"
+        else -> groupSummaryShort("hanme-hembed")
+    }
 }
 
 private fun buildDohSummary(network: NetworkSettings, context: Context): String {
