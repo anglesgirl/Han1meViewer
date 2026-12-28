@@ -500,7 +500,8 @@ class LoginActivity : BaseActivity() {
                   // googleusercontent、www.google.com 等）无需逐个枚举；
                   // 已本地转发（127.0.0.1）或非 Google 域原样返回。
                   var googleSuffixes = ['.google.com', '.googleapis.com',
-                    '.gstatic.com', '.googleusercontent.com', '.googlevideo.com'];
+                    '.gstatic.com', '.googleusercontent.com', '.googlevideo.com',
+                    '.youtube.com'];
                   function rewriteGoogle(u){
                     if (typeof u !== 'string') return u;
                     if (u.indexOf('127.0.0.1') >= 0) return u;

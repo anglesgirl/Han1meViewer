@@ -106,6 +106,10 @@ object GoogleEgressPool {
         "gstatic.com",
         "googleusercontent.com",
         "googlevideo.com",
+        // REC2 冷登录实测必经：选其他账号后 CheckCookie 之后主框架跳
+        // accounts.youtube.com/accounts/SetSID 同步会话（youtube.com 后缀
+        // 不在上面五族内，录制前漏覆盖、原生直连必被重置）。
+        "youtube.com",
     )
 
     /** 后缀匹配：host 等于后缀或以 `.后缀` 结尾即命中（精确域名集合的超集）。 */
