@@ -50,6 +50,7 @@ import com.yenaly.han1meviewer.ui.screen.settings.DelayResultUi
 import com.yenaly.han1meviewer.ui.screen.settings.DohTestResultUi
 import com.yenaly.han1meviewer.ui.screen.runAfterUiSettles
 import com.yenaly.han1meviewer.ui.screen.settings.EchProbeScreen
+import com.yenaly.han1meviewer.ui.screen.settings.HembedIpPoolScreen
 import com.yenaly.han1meviewer.ui.screen.settings.NetworkSettingsScreen
 import com.yenaly.han1meviewer.ui.screen.settings.NetworkSettingsUiState
 import com.yenaly.han1meviewer.util.ActivityManager
@@ -130,6 +131,7 @@ fun NetworkSettingsRouteScreen() {
 
     // ---- ECH 探针 ----
     var showEchDiagDialog by remember { mutableStateOf(false) }
+    var showHembedPoolDialog by remember { mutableStateOf(false) }
 
     fun measureDelay(ip: String): Int {
         return try {
@@ -282,11 +284,17 @@ fun NetworkSettingsRouteScreen() {
             showHostsRestartConfirm = true
         },
         onMediaCdnRegionChange = { region ->
+            Preferences.hembedManualIp = ""
+            Preferences.hembedManualSource = ""
+            Preferences.hembedManualSelectedAtMs = 0L
             Preferences.mediaCdnRegion = region
             Preferences.mediaCdnCustomIp = ""
             refreshKey++
         },
         onMediaCdnCustomIpSave = { ip ->
+            Preferences.hembedManualIp = ""
+            Preferences.hembedManualSource = ""
+            Preferences.hembedManualSelectedAtMs = 0L
             Preferences.mediaCdnCustomIp = ip
             Preferences.mediaCdnRegion = ""
             refreshKey++
@@ -356,6 +364,8 @@ fun NetworkSettingsRouteScreen() {
         },
         onOpenDohTest = { runDohTest() },
         onOpenEchDiagnostic = { showEchDiagDialog = true },
+        onOpenHembedIpPool = { showHembedPoolDialog = true },
+        hembedManualIpSummary = if (Preferences.hembedManualIp.isNotEmpty()) "当前手动 IP：${Preferences.hembedManualIp}（点此更换或恢复自动）" else "当前自动解析，点此从完整 IP 池手动选一个",
         onDismissDelayTest = { stopDelayTest() },
         onDismissDohTest = { stopDohTest() },
         onApplyProxy = { type, ip, port ->
@@ -589,6 +599,22 @@ fun NetworkSettingsRouteScreen() {
             },
         )
     }
+    // hembed IP 池（全屏对话框）：枚举全部 IP → 自动测 → 点选固定手动 IP
+    if (showHembedPoolDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showHembedPoolDialog = false },
+            title = { Text("hembed IP 池") },
+            text = {
+                HembedIpPoolScreen(onManualIpChanged = { refreshKey++ })
+            },
+            confirmButton = {
+                TextButton(onClick = { showHembedPoolDialog = false }) {
+                    Text("关闭")
+                }
+            },
+        )
+    }
+
 }
 
 private fun buildNetworkSettingsUiState(context: Context): NetworkSettingsUiState {
@@ -728,6 +754,8 @@ private fun buildDohSummary(context: Context): String {
 }
 
 private fun buildMediaCdnSummary(): String {
+    val manual = Preferences.hembedManualIp
+    if (manual.isNotEmpty()) return "hembed 手动 IP：$manual"
     val ips = Preferences.mediaCdnNodeIps
     if (ips.isEmpty()) return "未指定（走正常 DNS 解析）"
     val region = Preferences.mediaCdnRegion

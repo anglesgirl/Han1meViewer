@@ -284,8 +284,24 @@ object Preferences {
      * 当前生效的媒体 CDN 节点 IP 列表：手动填写优先，否则用所选区域的预设 IP。
      * 返回空列表表示不指定，走正常 DoH 解析。
      */
+    /**
+     * hembed IP 池手动选中 IP（网络设置 → hembed IP 池点选后持久化）。
+     * 非空时最高优先级生效：EchDoh.resolve / HDns 解析 hembed 域名直接返回该 IP，
+     * SNI 与证书校验仍为 vdownload.hembed.com。空表示恢复自动解析。
+     */
+    var hembedManualIp: String
+        get() = preferenceSp.getString(SettingsPreferenceKeys.HEMBED_MANUAL_IP, "").orEmpty().trim()
+        set(value) = preferenceSp.edit { putString(SettingsPreferenceKeys.HEMBED_MANUAL_IP, value.trim()) }
+    var hembedManualSource: String
+        get() = preferenceSp.getString(SettingsPreferenceKeys.HEMBED_MANUAL_SOURCE, "").orEmpty()
+        set(value) = preferenceSp.edit { putString(SettingsPreferenceKeys.HEMBED_MANUAL_SOURCE, value) }
+    var hembedManualSelectedAtMs: Long
+        get() = preferenceSp.getLong(SettingsPreferenceKeys.HEMBED_MANUAL_SELECTED_AT, 0L)
+        set(value) = preferenceSp.edit { putLong(SettingsPreferenceKeys.HEMBED_MANUAL_SELECTED_AT, value) }
     val mediaCdnNodeIps: List<String>
         get() {
+            val manual = hembedManualIp
+            if (manual.isNotEmpty()) return listOf(manual)
             val custom = mediaCdnCustomIp.trim()
             if (custom.isNotEmpty()) {
                 return custom.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }

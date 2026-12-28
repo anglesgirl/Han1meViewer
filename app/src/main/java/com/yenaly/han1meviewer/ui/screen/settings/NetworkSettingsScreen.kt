@@ -123,6 +123,8 @@ fun NetworkSettingsScreen(
     customHostsData: String,
     onOpenDohTest: () -> Unit,
     onOpenEchDiagnostic: () -> Unit,
+    onOpenHembedIpPool: () -> Unit = {},
+    hembedManualIpSummary: String = "",
     onDismissDelayTest: () -> Unit,
     onDismissDohTest: () -> Unit,
     onApplyProxy: (Int, String, Int) -> Unit,
@@ -335,6 +337,14 @@ fun NetworkSettingsScreen(
             )
         }
 
+        item {
+            SettingNavigationItem(
+                title = "hembed IP 池（点选手动 IP）",
+                summary = hembedManualIpSummary.ifBlank { "枚举全部 IP 标地域自动测试，点选一个固定使用" },
+                iconRes = R.drawable.baseline_doh_24,
+                onClick = onOpenHembedIpPool,
+            )
+        }
         item {
             SettingNavigationItem(
                 title = "ECH 连通性诊断",
@@ -995,6 +1005,7 @@ private fun NetworkSettingsScreenPreview() {
             onOpenDelayTest = {},
             onOpenDohTest = {},
             onOpenEchDiagnostic = {},
+            onOpenHembedIpPool = {},
             onDismissDelayTest = {},
             onDismissDohTest = {},
             onApplyProxy = { _, _, _ -> },

@@ -90,6 +90,17 @@ class HDns : Dns {
     }
 
     override fun lookup(hostname: String): List<InetAddress> {
+        // hembed IP 池手动选中：最高优先级（与 EchDoh.resolve 同口径），SNI/证书仍为原域名
+        val manualIp = Preferences.hembedManualIp
+        if (manualIp.isNotEmpty() &&
+            (hostname.equals(com.yenaly.han1meviewer.HANIME_MEDIA_CDN_HOST, true) ||
+                hostname.equals(com.yenaly.han1meviewer.HANIME_BACKUP_MEDIA_CDN_HOST, true))
+        ) {
+            val addr = runCatching { InetAddress.getByName(manualIp) }.getOrNull()
+            if (addr != null) {
+                return listOf(InetAddress.getByAddress(hostname, addr.address))
+            }
+        }
         if (hostname == GETCHU_HOSTNAME) {
             return getchuIps.map {
                 InetAddress.getByAddress(hostname, InetAddress.getByName(it).address)
@@ -171,6 +182,13 @@ class HDns : Dns {
     }
 
     fun getCDNList(host: String): List<String> {
+        val manualIp = Preferences.hembedManualIp
+        if (manualIp.isNotEmpty() &&
+            (host.equals(com.yenaly.han1meviewer.HANIME_MEDIA_CDN_HOST, true) ||
+                host.equals(com.yenaly.han1meviewer.HANIME_BACKUP_MEDIA_CDN_HOST, true))
+        ) {
+            return listOf(manualIp)
+        }
         if (host == GETCHU_HOSTNAME) {
             return getchuIps.distinct()
         }

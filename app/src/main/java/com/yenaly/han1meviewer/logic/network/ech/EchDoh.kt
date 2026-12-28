@@ -260,6 +260,15 @@ object EchDoh {
         if (lowerHost == HANIME_MEDIA_CDN_HOST.lowercase() ||
             lowerHost == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
         ) {
+            // hembed IP 池手动选中优先（mediaCdnNodeIps 已含该优先级，这里单独记 trace 便于核对生效）
+            val manualIp = Preferences.hembedManualIp
+            if (manualIp.isNotEmpty()) {
+                val addr = runCatching { InetAddress.getByName(manualIp) }.getOrNull()
+                if (addr != null) {
+                    EchTrace.event("hembed 手动 IP 生效 $host -> $manualIp (source=${Preferences.hembedManualSource})")
+                    return listOf(InetAddress.getByAddress(host, addr.address))
+                }
+            }
             val nodeIps = Preferences.mediaCdnNodeIps
             if (nodeIps.isNotEmpty()) {
                 val addrs = nodeIps.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
