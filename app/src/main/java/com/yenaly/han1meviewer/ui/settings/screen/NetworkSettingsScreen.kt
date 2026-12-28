@@ -758,7 +758,7 @@ private fun MediaCdnRegionDialog(
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                         )
-                        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                             resolvedIps.forEach { ip ->
                                 val result = aliyunResults.firstOrNull { it.ip == ip }
                                 val isFastest = fastestAliyun?.ip == ip
@@ -855,7 +855,7 @@ private fun MediaCdnRegionDialog(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         items(shown, key = { it.ip }) { item ->
@@ -944,47 +944,57 @@ private fun MediaCdnRegionDialog(
             }
         },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 重新测速 / 停止（底部固定区，不随列表滚动）
+            // 底部固定区（不随列表滚动）：两行布局，避免四个按钮挤在一行时
+            // 最右侧的「确认」被挤出弹窗宽度。第一行：重新测速/停止 + 自动（系统 DNS）；
+            // 第二行：取消 + 确认（右对齐，确认始终在屏内）。语义不变：确认才持久化、取消不改动。
+            Column {
                 val isTesting = if (tab == MediaCdnTab.ALIYUN) (resolving || aliyunTesting) else builtinTesting
-                TextButton(onClick = {
-                    if (isTesting) {
-                        if (tab == MediaCdnTab.ALIYUN) aliyunJob?.cancel() else builtinJob?.cancel()
-                        if (tab == MediaCdnTab.ALIYUN) { aliyunTesting = false; resolving = false } else builtinTesting = false
-                    } else {
-                        if (tab == MediaCdnTab.ALIYUN) startAliyunResolveAndTest() else startBuiltinTest(force = true)
-                    }
-                }) {
-                    Text(if (isTesting) stringResource(R.string.media_cdn_stop) else stringResource(R.string.media_cdn_retest))
-                }
-                TextButton(onClick = {
-                    autoSelected = true
-                    selectNoPin()
-                    onDismiss()
-                }) {
-                    Text(stringResource(R.string.media_cdn_region_auto))
-                }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                TextButton(
-                    onClick = {
-                        val ip = selIp ?: return@TextButton
-                        if (selTab == MediaCdnTab.ALIYUN) {
-                            Preferences.hembedManualIp = ""
-                            Preferences.hembedManualSource = ""
-                            Preferences.hembedManualSelectedAtMs = 0L
-                            Preferences.mediaCdnAutoPick = true
-                            Preferences.mediaCdnAutoIp = ip
-                            Preferences.mediaCdnAutoIpRegion = AliyunDoh.RESOLVE_REGION
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        if (isTesting) {
+                            if (tab == MediaCdnTab.ALIYUN) aliyunJob?.cancel() else builtinJob?.cancel()
+                            if (tab == MediaCdnTab.ALIYUN) { aliyunTesting = false; resolving = false } else builtinTesting = false
                         } else {
-                            val info = allBuiltin.firstOrNull { it.ip == ip }
-                            Preferences.hembedManualIp = ip
-                            Preferences.hembedManualSource = if (info != null) "builtin" else "manual-fill"
-                            Preferences.hembedManualSelectedAtMs = System.currentTimeMillis()
+                            if (tab == MediaCdnTab.ALIYUN) startAliyunResolveAndTest() else startBuiltinTest(force = true)
                         }
+                    }) {
+                        Text(if (isTesting) stringResource(R.string.media_cdn_stop) else stringResource(R.string.media_cdn_retest))
+                    }
+                    TextButton(onClick = {
+                        autoSelected = true
+                        selectNoPin()
                         onDismiss()
-                    },
-                    enabled = canConfirm,
-                ) { Text(stringResource(R.string.confirm)) }
+                    }) {
+                        Text(stringResource(R.string.media_cdn_region_auto))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                    TextButton(
+                        onClick = {
+                            val ip = selIp ?: return@TextButton
+                            if (selTab == MediaCdnTab.ALIYUN) {
+                                Preferences.hembedManualIp = ""
+                                Preferences.hembedManualSource = ""
+                                Preferences.hembedManualSelectedAtMs = 0L
+                                Preferences.mediaCdnAutoPick = true
+                                Preferences.mediaCdnAutoIp = ip
+                                Preferences.mediaCdnAutoIpRegion = AliyunDoh.RESOLVE_REGION
+                            } else {
+                                val info = allBuiltin.firstOrNull { it.ip == ip }
+                                Preferences.hembedManualIp = ip
+                                Preferences.hembedManualSource = if (info != null) "builtin" else "manual-fill"
+                                Preferences.hembedManualSelectedAtMs = System.currentTimeMillis()
+                            }
+                            onDismiss()
+                        },
+                        enabled = canConfirm,
+                    ) { Text(stringResource(R.string.confirm)) }
+                }
             }
         },
         dismissButton = {},
