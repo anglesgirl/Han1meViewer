@@ -63,6 +63,11 @@ data class NetworkSettings(
     val mediaCdnAutoPick: Boolean = false,
     val mediaCdnAutoIp: String = "",
     val mediaCdnAutoIpRegion: String = "",
+    // hembed 内置 IP 池手动点选（2026-12-28）：用户在内置池界面点选的 IP，
+    // 最高优先级经 mediaCdnNodeIps 生效（EchDoh/HDns 解析 hembed 两域名时返回），重启仍在。
+    val hembedManualIp: String = "",
+    val hembedManualSource: String = "",
+    val hembedManualSelectedAtMs: Long = 0L,
     // 诊断日志开关（2026-12-06，用户令）：开时把网络与播放流程记到
     // cacheDir/han1meviewer-diag.log，默认关（正式版绝不能默认开）。
     val diagLogEnabled: Boolean = false,

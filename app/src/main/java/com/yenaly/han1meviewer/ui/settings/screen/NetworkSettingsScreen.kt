@@ -107,6 +107,7 @@ private sealed interface NetworkEditDialog : Parcelable {
     @Parcelize data object CustomMirrorSite : NetworkEditDialog
     @Parcelize data object Preset : NetworkEditDialog
     @Parcelize data object MediaCdnRegion : NetworkEditDialog
+    @Parcelize data object HembedBuiltinPool : NetworkEditDialog
 }
 
 @Composable
@@ -147,6 +148,8 @@ fun NetworkSettingsScreen(
     onDismissDohTest: () -> Unit,
     onApplyProxy: (Int, String, Int) -> Unit,
     onOpenApplyDeepLinks: () -> Unit,
+    onHembedManualIpChanged: () -> Unit = {},
+    hembedManualIpSummary: String = "内置 232 个 IP 直接测速，点选固定",
 ) {
     // 本页编辑类对话框互斥，用一个可保存的 sealed 状态代替一组布尔
     var dialog by rememberSaveable { mutableStateOf<NetworkEditDialog?>(null) }
@@ -229,6 +232,18 @@ fun NetworkSettingsScreen(
         )
     }
 
+    if (dialog == NetworkEditDialog.HembedBuiltinPool) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { dialog = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                HembedBuiltinPoolScreen(onManualIpChanged = { onHembedManualIpChanged() })
+            }
+        }
+    }
     if (isDelayTesting) {
         DelayTestDialog(
             currentHost = currentHost,
@@ -383,6 +398,14 @@ fun NetworkSettingsScreen(
                 summary = state.delaySummary,
                 iconRes = R.drawable.baseline_delay_24,
                 onClick = onOpenDelayTest,
+            )
+        }
+        item {
+            SettingNavigationItem(
+                title = "hembed 内置 IP 池（点选测速）",
+                summary = hembedManualIpSummary,
+                iconRes = R.drawable.baseline_domain_24,
+                onClick = { dialog = NetworkEditDialog.HembedBuiltinPool },
             )
         }
 

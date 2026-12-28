@@ -272,7 +272,12 @@ object EchDoh {
             if (nodeIps.isNotEmpty()) {
                 val addrs = nodeIps.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
                 if (addrs.isNotEmpty()) {
-                    EchTrace.event("CDN 节点 IP 直连 $host -> ${addrs.joinToString { it.hostAddress ?: "?" }}")
+                    val manualIp = Preferences.hembedManualIp.trim()
+                    if (manualIp.isNotEmpty()) {
+                        EchTrace.event("hembed 手动 IP 生效 $host -> $manualIp (source=${Preferences.hembedManualSource})")
+                    } else {
+                        EchTrace.event("CDN 节点 IP 直连 $host -> ${addrs.joinToString { it.hostAddress ?: "?" }}")
+                    }
                     return addrs
                 }
             }

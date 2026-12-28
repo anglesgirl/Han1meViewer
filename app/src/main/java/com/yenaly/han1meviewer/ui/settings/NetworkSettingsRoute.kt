@@ -177,6 +177,10 @@ fun NetworkSettingsRouteScreen() {
         onMediaCdnRegionChange = { region ->
             Preferences.mediaCdnRegion = region
             Preferences.mediaCdnCustomIp = ""
+            // 与内置池手动点选互斥：改走区域/自动时清掉手动选择，避免双来源打架
+            Preferences.hembedManualIp = ""
+            Preferences.hembedManualSource = ""
+            Preferences.hembedManualSelectedAtMs = 0L
         },
         onUseBuiltInHostsChange = { value ->
             if (value && settings.network.useDoH) {
@@ -229,6 +233,8 @@ fun NetworkSettingsRouteScreen() {
             viewModel.applyProxy(type, ip, port)
         },
         onOpenApplyDeepLinks = { dialog = NetworkDialog.ApplyDeepLinks },
+        onHembedManualIpChanged = { /* 状态由偏好流驱动摘要刷新 */ },
+        hembedManualIpSummary = buildHembedManualSummary(),
     )
 
     ConfirmDialog(
@@ -406,7 +412,19 @@ private fun buildNetworkSettingsUiState(settings: AppSettings, context: Context)
     )
 }
 
+
+private fun buildHembedManualSummary(): String {
+    val manual = Preferences.hembedManualIp.trim()
+    return if (manual.isNotEmpty()) {
+        "当前手动 IP：$manual（来源：${Preferences.hembedManualSource}）"
+    } else {
+        "内置 232 个 IP 直接测速，点选固定"
+    }
+}
+
 private fun buildMediaCdnSummary(): String {
+    val manual = Preferences.hembedManualIp.trim()
+    if (manual.isNotEmpty()) return "hembed 手动 IP：$manual"
     val ips = Preferences.mediaCdnNodeIps
     if (ips.isEmpty()) return "未指定（走正常 DNS 解析）"
     val region = Preferences.mediaCdnRegion

@@ -225,6 +225,18 @@ object Preferences {
     var mediaCdnAutoIpRegion: String
         get() = s.network.mediaCdnAutoIpRegion
         set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(mediaCdnAutoIpRegion = value)) }
+    /** hembed 内置池手动点选 IP（空=未手动，走自动解析/自动测速）。 */
+    var hembedManualIp: String
+        get() = s.network.hembedManualIp
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(hembedManualIp = value)) }
+    /** 手动 IP 来源：builtin（内置池点选）/ manual-fill（手动补填）/ refresh（刷新发现）。 */
+    var hembedManualSource: String
+        get() = s.network.hembedManualSource
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(hembedManualSource = value)) }
+    /** 手动 IP 选中时间（毫秒），0=未选。 */
+    var hembedManualSelectedAtMs: Long
+        get() = s.network.hembedManualSelectedAtMs
+        set(value) = AppDataStore.settings.set { it.copy(network = it.network.copy(hembedManualSelectedAtMs = value)) }
 
     /** 诊断日志开关（2026-12-06）：开时把网络与播放流程记到 cacheDir/han1meviewer-diag.log，默认关。 */
     var diagLogEnabled: Boolean
@@ -233,11 +245,16 @@ object Preferences {
 
     /**
      * 当前生效的媒体 CDN 节点 IP 列表。优先级：
-     * 自动测速选出的最快 IP > 手动填写 > 所选区域的预设 IP。
+     * hembed 内置池手动点选 IP > 自动测速选出的最快 IP > 手动填写 > 所选区域的预设 IP。
      * 返回空列表表示不指定，走正常 DoH 解析。
      */
     val mediaCdnNodeIps: List<String>
         get() {
+            // hembed 内置池手动点选最高优先级（用户明确点选的 IP 压过自动测速/区域预设）
+            val manual = hembedManualIp.trim()
+            if (manual.isNotEmpty()) {
+                return listOf(manual)
+            }
             if (mediaCdnAutoPick) {
                 val autoIp = mediaCdnAutoIp.trim()
                 if (autoIp.isNotEmpty()) {

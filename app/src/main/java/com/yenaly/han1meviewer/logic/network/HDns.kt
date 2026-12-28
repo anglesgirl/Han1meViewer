@@ -211,6 +211,16 @@ class HDns : Dns {
         if (host == GETCHU_HOSTNAME) {
             return getchuIps.distinct()
         }
+        // hembed 内置池手动点选 / 媒体 CDN 指定节点：两域名优先返回指定 IP（与 lookup 同口径）
+        val lowerHost2 = host.lowercase()
+        if (lowerHost2 == HANIME_MEDIA_CDN_HOST.lowercase() ||
+            lowerHost2 == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
+        ) {
+            val nodeIps2 = Preferences.mediaCdnNodeIps
+            if (nodeIps2.isNotEmpty()) {
+                return nodeIps2.distinct()
+            }
+        }
 
         if (Preferences.useBuiltInHosts && HANIME_HOSTNAME.contains(host)) {
             val customIps = resolveCustomIps()
