@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.yenaly.han1meviewer.constant.FirebaseConstants
 import com.yenaly.han1meviewer.constant.HANIME_BASE_URL
@@ -286,11 +288,32 @@ class LoginActivity : BaseActivity() {
                     // 路径落在本地 URL 上，host 为 127.0.0.1，不走此分支。
                     if (method == "POST") {
                         val path = request.url?.path?.ifEmpty { "/" } ?: "/"
+                        // 19178088 真机日志：batchexecute 零条到达代理（改写在
+                        // 页面层未命中），仅 play beacon 被此分支 204 吞掉，
+                        // 页面 JS 解析空响应静默停在邮箱页（输入保留、无错误层）。
+                        // body 在此层不可得、无法真转发，故不再静默 204：
+                        // 返回 502 并弹错误层（真实 host + 步骤），使失败可见、
+                        // 可用「在浏览器打开」兜底；204 只留给非登录上报
+                        // （cspreport/play beacon），登录关键 XHR 一律可见失败。
+                        val isCritical = path.contains("batchexecute") ||
+                            path.contains("browserinfo") ||
+                            path.contains("/v3/signin/")
                         DiagLog.log(
                             "glogin",
-                            "POST subresource blocked from native direct: $host$path " +
+                            "POST google intercepted(no-body) critical=$isCritical: $host$path " +
                                 "type=${if (request.isForMainFrame) "main_frame" else "subresource"}",
                         )
+                        if (isCritical) {
+                            view.post {
+                                showLoadError = true
+                                loadErrorDetail = "登录请求未发出（$host）"
+                            }
+                            return WebResourceResponse(
+                                "text/plain", "utf-8", 502, "Bad Gateway",
+                                mapOf("Cache-Control" to "no-store"),
+                                java.io.ByteArrayInputStream(ByteArray(0)),
+                            )
+                        }
                         return WebResourceResponse(
                             "text/plain", "utf-8", 204, "No Content",
                             mapOf("Cache-Control" to "no-store"),
@@ -414,8 +437,9 @@ class LoginActivity : BaseActivity() {
             scheduleLoginSuccessCheck(expectedPairs = pairs, reason = "proxy-302")
         }
         loginProxy = proxy
-        Log.i(TAG, "load ${proxy.baseUrl}/login -> https://$targetHost/login")
-        view.loadUrl("${proxy.baseUrl}/login")
+        // loginProxy 已赋值上方 registerDocStartAndLoad 内统一设置；这里
+        // 走文档开始注册入口（导航前注册才生效），不再直接 loadUrl。
+        registerDocStartAndLoad(view, proxy)
     }
 
     /** 刷新：代理还在就重载本地登录页，不在就重新起代理。 */
@@ -470,14 +494,21 @@ class LoginActivity : BaseActivity() {
     }
 
     /**
-     * 运行时 JS 请求改写（照 co3 injectLocalRewrite）：静态 HTML 里的镜像绝对
-     * 地址已由转发服务改写成本地地址；这里兜底 fetch/XHR/location.assign/replace
-     * 动态生成的请求——它们若仍以镜像 https 地址发出，会被 WebView 原生栈明文
-     * 直连（SNI 暴露）。注入后一律改写回本地转发。幂等，不做表单劫持。
+     * 文档开始脚本（真机日志证伪 onPageStarted 注入）：页面脚本若在注入前
+     * 已缓存原生 fetch/XMLHttpRequest 引用，后注覆写救不了已发出的
+     * batchexecute（19178088 版日志：邮箱页 200 后零条 batchexecute 到达
+     * 本地代理）。改用 WebViewCompat.addDocumentStartJavaScript 在每个
+     * 文档创建时、页面脚本运行前注入（需 androidx.webkit）。不支持时
+     * 回退 onPageStarted 注入。脚本幂等。
+     *
+     * 相对 URL 是本轮关键：Google 登录页脚本发往
+     * /v3/signin/_/AccountsSignInUi/data/batchexecute 的相对 XHR，基准是
+     * 127.0.0.1 本地页，只改绝对 https:// URL 会漏掉它、请求落到本地
+     * 根路径（站点镜像）而非 /__google__/<真实host>/。故 rewrite 对
+     * accounts.google.com 页面上的相对 /v3/signin/ 请求补真实 host 前缀。
+     * fetch 覆写兼容 Request 对象入参；XHR 覆写 open。
      */
-    private fun injectLocalRewrite(view: WebView) {
-        val proxy = loginProxy ?: return
-        if (proxy.port == 0) return
+    private fun buildRewriteScript(proxy: LocalLoginProxy): String {
         val replacements = HANIME_HOSTNAME
             .flatMap { listOf("www.$it", it) }
             .sortedByDescending { it.length }
@@ -488,34 +519,50 @@ class LoginActivity : BaseActivity() {
             .joinToString("\n") { (host, prefix) ->
                 "                      .replace('https://$host', cbase + '$prefix')"
             }
-        try {
-            view.evaluateJavascript(
-                """
+        return """
                 (function(){
                   if (window.__hyLocalRewrite) return;
                   window.__hyLocalRewrite = 1;
+                  window.__hyRewriteHits = 0;
                   var base = '${proxy.baseUrl}';
                   var cbase = '${proxy.hcaptchaBaseUrl}';
-                  // Google 整族后缀改写：登录后续步骤的子域（clients6、
-                  // googleusercontent、www.google.com 等）无需逐个枚举；
-                  // 已本地转发（127.0.0.1）或非 Google 域原样返回。
                   var googleSuffixes = ['.google.com', '.googleapis.com',
                     '.gstatic.com', '.googleusercontent.com', '.googlevideo.com',
                     '.youtube.com'];
+                  function isGoogleHost(h){
+                    h = ('' + h).toLowerCase();
+                    for (var i = 0; i < googleSuffixes.length; i++) {
+                      var s = googleSuffixes[i];
+                      if (h === s.substring(1) || h.slice(-s.length) === s) return true;
+                    }
+                    return false;
+                  }
+                  function pageGoogleHost(){
+                    var p = location.pathname || '';
+                    var m = p.match(/^\/__google__\/([a-z0-9.\-]+)/i);
+                    return m ? m[1].toLowerCase() : null;
+                  }
                   function rewriteGoogle(u){
                     if (typeof u !== 'string') return u;
                     if (u.indexOf('127.0.0.1') >= 0) return u;
-                    return u.replace(/(?:https?:)?\/\/([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/gi,
+                    var out = u.replace(/(?:https?:)?\/\/([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/gi,
                       function(m, host){
                         var h = host.toLowerCase();
-                        for (var i = 0; i < googleSuffixes.length; i++) {
-                          var s = googleSuffixes[i];
-                          if (h === s.substring(1) || h.slice(-s.length) === s) {
-                            return base + '/__google__/' + h;
-                          }
-                        }
+                        if (isGoogleHost(h)) { window.__hyRewriteHits++; return base + '/__google__/' + h; }
                         return m;
                       });
+                    // 相对路径：当前页是 Google 本地转发页时，相对请求
+                    // 本应发往真实 Google host。只认 /v3/signin/ 前缀
+                    // （batchexecute/browserinfo/web-reports/idv 等登录 XHR），
+                    // 站点相对请求不碰。
+                    if (out === u && out.charAt(0) === '/') {
+                      var ph = pageGoogleHost();
+                      if (ph && (out.indexOf('/v3/signin/') === 0)) {
+                        window.__hyRewriteHits++;
+                        return base + '/__google__/' + ph + out;
+                      }
+                    }
+                    return out;
                   }
                   function rewrite(u){
                     if (typeof u !== 'string') return u;
@@ -524,13 +571,20 @@ $replacements
                       .replace('https://vdownload.hembed.com', base + '/__hembed__')
 $hcaptchaReplacements
                       ;
-                    u = rewriteGoogle(u);
-                    return u;
+                    return rewriteGoogle(u);
                   }
                   try {
                     var nf = window.fetch;
                     if (nf) window.fetch = function(input, init){
-                      return nf(rewrite(input), init);
+                      try {
+                        if (input && typeof input === 'object' && input.url) {
+                          var nu = rewrite(input.url);
+                          if (nu !== input.url) return nf(nu, init || input);
+                        } else if (typeof input === 'string') {
+                          return nf(rewrite(input), init);
+                        }
+                      } catch(e){}
+                      return nf(input, init);
                     };
                   } catch(e){}
                   try {
@@ -550,11 +604,43 @@ $hcaptchaReplacements
                     };
                   } catch(e){}
                 })();
-                """.trimIndent(), null,
-            )
+                """.trimIndent()
+    }
+
+    /** 回退注入（无 DocumentStartScript 时）：onPageStarted/onPageFinished 调用。 */
+    private fun injectLocalRewrite(view: WebView) {
+        val proxy = loginProxy ?: return
+        if (proxy.port == 0) return
+        try {
+            view.evaluateJavascript(buildRewriteScript(proxy), null)
         } catch (_: Exception) {
         }
     }
+
+    /**
+     * 注册文档开始脚本并在代理就绪后加载登录页。文档开始脚本须在导航前
+     * 注册（URL 匹配 *127.0.0.1*）；WebView 不支持该特性时回退旧注入，
+     * 并记脱敏诊断（docstart=unsupported）供真机日志核对。
+     */
+    private fun registerDocStartAndLoad(view: WebView, proxy: LocalLoginProxy) {
+        val script = buildRewriteScript(proxy)
+        var registered = false
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*127.0.0.1*"))
+                registered = true
+            }
+        } catch (_: Exception) {
+        }
+        DiagLog.log("glogin", "docstart registered=$registered")
+        loginProxy = proxy
+        Log.i(TAG, "load ${proxy.baseUrl}/login -> https://$targetHostOf(proxy)/login")
+        view.loadUrl("${proxy.baseUrl}/login")
+    }
+
+    private fun targetHostOf(proxy: LocalLoginProxy): String =
+        runCatching { java.net.URI(HANIME_BASE_URL).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "hanime1.me"
+        try {
 
     /**
      * 登录成功检测（co3 模型适配）：代理见过 POST /login 或 /register（armed）

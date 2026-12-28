@@ -161,6 +161,9 @@ dependencies {
     // 无需完整的 window / window-java 库
     implementation(libs.androidx.window.core)
     implementation(libs.aboutlibraries.core)
+    // WebViewCompat.addDocumentStartJavaScript：登录页改写脚本须在页面
+    // 脚本运行前注入（onPageStarted 太晚，页面已缓存原生 fetch/XHR）。
+    implementation(libs.androidx.webkit)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.material.icons.extended)
