@@ -521,6 +521,10 @@ hanime1.me以外のドメインは、特定の時間帯にhanime1.meにリダイ
     <string name="changing">変更中…</string>
     <string name="title_activity_manual_cookies">手動クッキー入力</string>
     <string name="manual_input_cookies">手動クッキー入力</string>
+    <string name="open_in_browser_login">ブラウザでログインを開く</string>
+    <string name="webview_load_error_hint">ページの読み込みに失敗しました。直接接続できないネットワークではブラウザでログインを開き、完了後に手動でCookieを入力してログイン状態を持ち帰ってください。</string>
+    <string name="browser_login_hint">ブラウザでGoogleログインを開きました。完了後は手動でCookieを入力してログイン状態を持ち帰ってください</string>
+    <string name="open_in_browser_failed">利用可能なブラウザが見つかりません</string>
     <string name="import_cookies_intro">このインポート方法はcloudflareによるログイン遮断も緩和可能\n1. ウェブ版ログイン後、Cookiesを取得（方法は問わず、携帯/PC可）。\n2. フォーマットは大体図の通り。注意！前後にダブルクォーテーションを含まず、フォーマット後のCookiesシーケンスではないこと。\n「手動インポート」ボタンを使用。\nインポート後ページ再読み込みで未ログイン状態の場合は、Cookiesを確認。</string>
     <string name="cookies_import_desc">ガイド図</string>
     <string name="cookies_import_title">インポート方法</string>

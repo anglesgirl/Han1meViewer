@@ -2,12 +2,14 @@ package com.yenaly.han1meviewer.ui.activity
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.setContent
@@ -20,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.yenaly.han1meviewer.constant.FirebaseConstants
 import com.yenaly.han1meviewer.constant.HANIME_BASE_URL
+import com.yenaly.han1meviewer.constant.HANIME_LOGIN_URL
 import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.USER_AGENT
@@ -51,6 +54,12 @@ class LoginActivity : BaseActivity() {
     private var isRefreshing by mutableStateOf(true)
     private var showLoginDialog by mutableStateOf(false)
     private var isLoggingIn by mutableStateOf(false)
+    /** 主框架加载失败兜底层（重试 / 在浏览器打开），由 onReceivedError 置位、本地页成功加载后清除。 */
+    private var showLoadError by mutableStateOf(false)
+    /** 最近一次主框架失败的 URL（错误层「在浏览器打开」的目标）。 */
+    private var lastFailedUrl: String? = null
+    /** 最近一次被拦截的 Google OAuth URL（同上，优先于 lastFailedUrl）。 */
+    private var lastGoogleOAuthUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,6 +97,8 @@ class LoginActivity : BaseActivity() {
                     onRefresh = { restartProxyAndLoad() },
                     onShowLoginDialog = { showLoginDialog = true },
                     onOpenManualCookieInput = { openManualCookieInput() },
+                    showLoadError = showLoadError,
+                    onOpenInBrowser = { openCurrentLoginInBrowser() },
                     webViewFactory = { createWebView() },
                 )
             }
@@ -119,6 +130,9 @@ class LoginActivity : BaseActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.userAgentString = USER_AGENT
+            // 登录页经本地转发是 http 127.0.0.1，页面内 https 子资源/外链混排时
+            // 不因 mixed-content 被拦；站点自身 https 导航不受影响。
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
             // co3 main 架构：入口改写，WebView 只访问 http://127.0.0.1:<port>/login，
             // 本地转发服务还原 Host/SNI/Origin/Referer 后经 ECH 转发到真实镜像。
@@ -138,6 +152,10 @@ class LoginActivity : BaseActivity() {
                     if (url != null && !url.startsWith("about:")) {
                         scheduleRefreshHide(view)
                     }
+                    // 本地页开始加载即清掉上一次的错误兜底层
+                    if (url != null && isLocalPage(url)) {
+                        showLoadError = false
+                    }
                     // 尽早注入：运行时 JS 请求改写必须在页面脚本运行前装好（幂等）
                     if (url != null && isLocalPage(url)) {
                         injectLocalRewrite(view)
@@ -153,6 +171,7 @@ class LoginActivity : BaseActivity() {
                     refreshHideJob?.cancel()
                     isRefreshing = false
                     if (isLocalPage(url)) {
+                        showLoadError = false
                         injectLocalRewrite(view)
                         // 登录成功检测：提交过认证表单 + 已离开认证页 + 127 域有 cookie
                         checkLoginSuccess(url)
@@ -163,6 +182,20 @@ class LoginActivity : BaseActivity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
+                    // Google OAuth（accounts.google.com）不经本地转发：页面里的
+                    // 绝对 https 链接会被 WebView 原生栈以系统 DNS/明文 SNI 直连，
+                    // 大陆无 VPN/代理时 TLS 被重置（net::ERR_CONNECTION_RESET，
+                    // 真机截图）。改走系统浏览器（ACTION_VIEW）：浏览器走系统
+                    // VPN/代理/Private DNS，是这类网络下的正道。OAuth 的
+                    // redirect_uri 由站点生成、App 无深链回跳，浏览器里登录完成
+                    // 后靠既有「手动录入 cookies」把登录态带回（见 browser_login_hint）。
+                    // 只拦主框架导航，子资源不触发本回调。
+                    val target = request.url?.toString().orEmpty()
+                    if (target.isNotBlank() && isGoogleAuthUrl(target)) {
+                        lastGoogleOAuthUrl = target
+                        openUrlInExternalBrowser(target)
+                        return true
+                    }
                     return false
                 }
 
@@ -181,12 +214,67 @@ class LoginActivity : BaseActivity() {
                             FirebaseConstants.PARAM_REASON to "webview_load_error",
                         )
                         isRefreshing = false
-                        showLoginDialog = true
+                        val failedUrl = request.url?.toString().orEmpty()
+                        if (failedUrl.isNotBlank()) {
+                            lastFailedUrl = failedUrl
+                        }
+                        if (isGoogleAuthUrl(failedUrl)) {
+                            // Google 直连失败：不弹密码框（对 OAuth 无帮助），
+                            // 显示应用内错误层（重试 / 在浏览器打开）。
+                            lastGoogleOAuthUrl = failedUrl
+                            showLoadError = true
+                        } else {
+                            showLoginDialog = true
+                        }
                     }
                 }
             }
             startProxyAndLoad(this)
         }
+    }
+
+    /** 是否 Google 登录授权域名（OAuth 入口 accounts.google.com）。 */
+    private fun isGoogleAuthUrl(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
+        return host == "accounts.google.com"
+    }
+
+    /**
+     * 用系统浏览器打开 URL（ACTION_VIEW）。外部浏览器走系统 VPN/代理/
+     * Private DNS，是无 VPN 时 App 内直连被重置场景的正道；本 App 清单中
+     * 无 accounts.google.com 的 VIEW 过滤器，不会自环。打不开（无浏览器）
+     * 时提示并把 URL 交回 WebView 兜底尝试。
+     */
+    private fun openUrlInExternalBrowser(url: String) {
+        val target = url.trim()
+        if (target.isBlank() || isDestroyed || isFinishing) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+            if (isGoogleAuthUrl(target)) {
+                GlobalToasts.show(
+                    getString(R.string.browser_login_hint),
+                    level = GlobalToasts.ToastLevel.INFO,
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "open in browser failed: ${e.javaClass.simpleName}")
+            GlobalToasts.show(
+                getString(R.string.open_in_browser_failed),
+                level = GlobalToasts.ToastLevel.ERROR,
+            )
+            if (isGoogleAuthUrl(target)) {
+                webView?.loadUrl(target)
+            }
+        }
+    }
+
+    /** 错误层「在浏览器打开」：优先最近的 Google OAuth / 失败 URL，其次当前 WebView 地址，最后站点登录页。 */
+    private fun openCurrentLoginInBrowser() {
+        val url = lastGoogleOAuthUrl
+            ?: lastFailedUrl
+            ?: webView?.url?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?: HANIME_LOGIN_URL
+        openUrlInExternalBrowser(url)
     }
 
     /** 页面是否属于本地转发（127 域）。 */
@@ -228,6 +316,7 @@ class LoginActivity : BaseActivity() {
     private fun restartProxyAndLoad() {
         val view = webView ?: return
         isRefreshing = true
+        showLoadError = false
         val proxy = loginProxy
         if (proxy != null && proxy.port != 0) {
             view.loadUrl("${proxy.baseUrl}/login")

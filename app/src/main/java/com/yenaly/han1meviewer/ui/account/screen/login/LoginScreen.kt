@@ -1,18 +1,28 @@
 package com.yenaly.han1meviewer.ui.account.screen.login
 
 import android.webkit.WebView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -33,6 +43,8 @@ fun LoginScreen(
     onRefresh: () -> Unit,
     onShowLoginDialog: () -> Unit,
     onOpenManualCookieInput: () -> Unit,
+    showLoadError: Boolean = false,
+    onOpenInBrowser: () -> Unit = {},
     webViewFactory: () -> WebView,
 ) {
     val refreshingState = rememberPullToRefreshState()
@@ -65,6 +77,56 @@ fun LoginScreen(
                 factory = { webViewFactory() },
                 modifier = Modifier.fillMaxSize(),
             )
+            // 主框架加载失败兜底层：系统 WebView 错误页没有应用内出口，
+            // 这里提供「重试」（重载本地登录页）与「在浏览器中打开」
+            // （Google OAuth 等直连被重置时走系统浏览器/VPN 的正道）。
+            // 手动录入 cookies 的 FAB 在此层之下仍可点（浮动按钮层级高于内容）。
+            if (showLoadError) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 32.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.login_failed),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = stringResource(R.string.webview_load_error_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(onClick = onRefresh) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.retry),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                        OutlinedButton(onClick = onOpenInBrowser) {
+                            Icon(
+                                imageVector = Icons.Outlined.OpenInBrowser,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.open_in_browser_login),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

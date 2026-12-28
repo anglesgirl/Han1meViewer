@@ -563,6 +563,10 @@ Recommendations are as follows:\n
     <string name="changing">Changing…</string>
     <string name="title_activity_manual_cookies">Manual Cookies Input</string>
     <string name="manual_input_cookies">Manual Cookies Input</string>
+    <string name="open_in_browser_login">Open login in browser</string>
+    <string name="webview_load_error_hint">Page failed to load. If your network can't reach it directly, open the login in a browser, then use Manual Cookies Input to bring the session back.</string>
+    <string name="browser_login_hint">Google sign-in opened in your browser; when finished, use Manual Cookies Input to bring the session back</string>
+    <string name="open_in_browser_failed">No available browser found</string>
     <string name="cookies_import_desc">Guide</string>
     <string name="cookies_import_title">How to import</string>
     <string name="cookies_import_dismiss">I see</string>
