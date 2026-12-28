@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -563,6 +565,15 @@ fun MediaCdnRegionDialog(
     var selectedAliyun by remember { mutableStateOf<String?>(null) }
     var selectedBuiltin by remember { mutableStateOf(currentManual.takeIf { it.isNotEmpty() }) }
     var autoSelected by remember { mutableStateOf(false) }
+    // 用户是否已手动点选过（分来源）：测速完成回调据此决定要不要覆盖预选，
+    // 避免用户刚点选的项被随后到达的测速结果改掉。每次重新测速开始时清零。
+    var aliyunUserPicked by remember { mutableStateOf(false) }
+    var builtinUserPicked by remember { mutableStateOf(false) }
+    // 内置池列表滚动状态须 hoisted 到组合顶层：原先 LazyColumn 用默认内部状态，
+    // 测速完成排序变化后位置停留在旧索引（中间段），预选/最快行被滚出可见区。
+    val builtinListState = rememberLazyListState()
+    // 测速完成/预选变化后要滚动到的目标 IP（null=滚到顶部）；由 LaunchedEffect 消费。
+    var builtinScrollTarget by remember { mutableStateOf<String?>(null) }
 
     // ---- 阿里云页签状态 ----
     var resolvedIps by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -644,6 +655,7 @@ fun MediaCdnRegionDialog(
         resolvedIps = emptyList()
         aliyunResults = emptyList()
         selectedAliyun = null
+        aliyunUserPicked = false
         aliyunJob = scope.launch {
             val ips = runCatching {
                 withContext(Dispatchers.IO) { AliyunDoh.resolveMediaCdnIps() }
@@ -664,13 +676,17 @@ fun MediaCdnRegionDialog(
                 pairs = ips.map { AliyunDoh.RESOLVE_REGION to it },
                 onResult = { r ->
                     upsertAliyun(r)
-                    CdnSpeedTester.fastest(aliyunResults)?.let { f ->
-                        if (selectedAliyun == null) selectedAliyun = f.ip
+                    // 测速中途预选当前最快（边测边收敛），但不覆盖用户已手动点选的项。
+                    if (!aliyunUserPicked) {
+                        CdnSpeedTester.fastest(aliyunResults)?.let { f -> selectedAliyun = f.ip }
                     }
                 },
             )
             aliyunTesting = false
-            CdnSpeedTester.fastest(sorted)?.let { selectedAliyun = it.ip }
+            // 完成回调：预选最终最快，除非用户在本轮测速中已手动点选。
+            if (!aliyunUserPicked) {
+                CdnSpeedTester.fastest(sorted)?.let { selectedAliyun = it.ip }
+            }
         }
     }
 
@@ -682,16 +698,24 @@ fun MediaCdnRegionDialog(
             System.currentTimeMillis() - BuiltinProbeCache.testedAtMs < BuiltinProbeCache.TTL_MS &&
             BuiltinProbeCache.netSignature == signature
         if (!force && cacheFresh && cached != null) {
-            builtinResults = cached.map { (ip, ms) ->
+            val fromCache = cached.map { (ip, ms) ->
                 val info = allBuiltin.firstOrNull { it.ip == ip }
                 CdnSpeedResult(info?.regionZh ?: "地域未知", ip, ms)
             }
-            builtinDone = builtinResults.size
-            fastestBuiltin?.let { selectedBuiltin = it.ip }
+            builtinResults = fromCache
+            builtinDone = fromCache.size
+            // 缓存命中不重测：有上次手动选择时保留上次（原规则），否则预选缓存最快。
+            // 原代码读的是组合期旧 fastestBuiltin（赋值前为空），预选实际从未生效。
+            if (!builtinUserPicked && selectedBuiltin == null) {
+                CdnSpeedTester.fastest(fromCache)?.let { selectedBuiltin = it.ip }
+            }
+            builtinScrollTarget = selectedBuiltin
             return
         }
         builtinResults = emptyList()
         builtinDone = 0
+        // 新一轮实测开始：清手动标记，本轮完成后预选新的最快（用户期望）。
+        builtinUserPicked = false
         builtinTesting = true
         builtinJob = scope.launch {
             val sorted = CdnSpeedTester.testPairs(
@@ -705,7 +729,11 @@ fun MediaCdnRegionDialog(
             BuiltinProbeCache.results = sorted.associate { it.ip to it.latencyMs }
             BuiltinProbeCache.testedAtMs = System.currentTimeMillis()
             BuiltinProbeCache.netSignature = signature
-            CdnSpeedTester.fastest(sorted)?.let { selectedBuiltin = it.ip }
+            // 完成回调：预选本轮最快，除非用户在本轮测速中已手动点选；并请求滚到选中项。
+            if (!builtinUserPicked) {
+                CdnSpeedTester.fastest(sorted)?.let { selectedBuiltin = it.ip }
+            }
+            builtinScrollTarget = selectedBuiltin
         }
     }
 
@@ -750,6 +778,29 @@ fun MediaCdnRegionDialog(
     LaunchedEffect(Unit) {
         startAliyunResolveAndTest()
         startBuiltinTest(force = false)
+    }
+
+    // 测速完成/缓存命中后把内置池列表滚到选中项：builtinScrollTarget 非空且在
+    // 当前筛选结果中时滚到该索引；被筛选过滤掉或为空时滚到顶部。
+    // 用 snapshotFlow 等当前筛选列表就绪后再滚，避免列表尚未按新结果排序时滚错位置。
+    LaunchedEffect(builtinScrollTarget, builtinFilter, regionFilter) {
+        val target = builtinScrollTarget ?: return@LaunchedEffect
+        val idx = builtinSorted().indexOfFirst { it.ip == target }
+        if (idx >= 0) {
+            runCatching { builtinListState.animateScrollToItem(idx) }
+        } else {
+            runCatching { builtinListState.animateScrollToItem(0) }
+        }
+    }
+
+    // 切筛选条件时回滚到顶部（或选中项）：不再停留在旧排序下的中间位置。
+    LaunchedEffect(builtinFilter, regionFilter) {
+        val target = builtinScrollTarget
+        val idx = if (target == null) -1 else builtinSorted().indexOfFirst { it.ip == target }
+        runCatching {
+            if (idx >= 0) builtinListState.animateScrollToItem(idx)
+            else builtinListState.animateScrollToItem(0)
+        }
     }
 
     fun selectNoPin() {
@@ -866,7 +917,7 @@ fun MediaCdnRegionDialog(
                                     tested = result != null,
                                     isFastest = fastestAliyun?.ip == ip,
                                     selected = selectedAliyun == ip,
-                                    onClick = { selectedAliyun = ip; autoSelected = false },
+                                    onClick = { selectedAliyun = ip; aliyunUserPicked = true; autoSelected = false },
                                 )
                             }
                         }
@@ -933,6 +984,7 @@ fun MediaCdnRegionDialog(
                     )
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        state = builtinListState,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         items(shown, key = { it.ip }) { item ->
@@ -947,7 +999,7 @@ fun MediaCdnRegionDialog(
                                 isFastest = fastestBuiltin?.ip == item.ip,
                                 isLast = item.ip == dlgPrefs.manualIp,
                                 selected = selectedBuiltin == item.ip,
-                                onClick = { selectedBuiltin = item.ip; autoSelected = false },
+                                onClick = { selectedBuiltin = item.ip; builtinUserPicked = true; autoSelected = false },
                             )
                         }
                     }

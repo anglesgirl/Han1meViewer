@@ -93,12 +93,16 @@ fun MediaCdnQuickPickSheet(
     val groups = remember(site) { mediaCdnGroupsFor(site) }
     // 每组选中 IP（null=自动）；预选规则在数据就绪时定。
     var selections by remember(site) { mutableStateOf<Map<String, String?>>(emptyMap()) }
+    // 用户是否已手动点选过该组：补测完成回调据此不再覆盖用户刚点的选择。
+    var userPickedGroups by remember(site) { mutableStateOf<Set<String>>(emptySet()) }
     var testing by remember { mutableStateOf(true) }
     var timedOut by remember { mutableStateOf(false) }
     // javchu 图片组默认折叠（展开可改）；hanme 只有一组不折叠。
     var imageExpanded by remember { mutableStateOf(false) }
 
     fun preselect(group: MediaCdnGroup, candidates: List<QuickCandidate>) {
+        // 用户已手动点选过该组时不再覆盖（补测回调可能晚于用户点选到达）。
+        if (group.groupKey in userPickedGroups) return
         val p = Preferences.mediaGroup(group.groupKey)
         val fresh = p.lastTestedAtMs > 0 &&
             System.currentTimeMillis() - p.lastTestedAtMs <= MediaCdnQuickPickPolicy.STALE_MS
@@ -234,7 +238,7 @@ fun MediaCdnQuickPickSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(
                                     selected = selections[group.groupKey] == null,
-                                    onClick = { selections = selections + (group.groupKey to null) },
+                                    onClick = { userPickedGroups = userPickedGroups + group.groupKey; selections = selections + (group.groupKey to null) },
                                 )
                                 Text(stringResource(R.string.media_cdn_region_auto))
                             }
@@ -247,7 +251,7 @@ fun MediaCdnQuickPickSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(
                                     selected = selections[group.groupKey] == null,
-                                    onClick = { selections = selections + (group.groupKey to null) },
+                                    onClick = { userPickedGroups = userPickedGroups + group.groupKey; selections = selections + (group.groupKey to null) },
                                 )
                                 Text(stringResource(R.string.media_cdn_quick_auto_fastest))
                                 Spacer(Modifier.weight(1f))
@@ -263,7 +267,7 @@ fun MediaCdnQuickPickSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(
                                     selected = selections[group.groupKey] == null,
-                                    onClick = { selections = selections + (group.groupKey to null) },
+                                    onClick = { userPickedGroups = userPickedGroups + group.groupKey; selections = selections + (group.groupKey to null) },
                                 )
                                 Text(stringResource(R.string.media_cdn_quick_auto_fastest))
                             }
@@ -276,7 +280,7 @@ fun MediaCdnQuickPickSheet(
                                     isFastest = cands.firstOrNull { it.latencyMs != null }?.ip == c.ip,
                                     isLast = c.isLast || (lastIp.isNotBlank() && c.ip == lastIp),
                                     selected = selections[group.groupKey] == c.ip,
-                                    onClick = { selections = selections + (group.groupKey to c.ip) },
+                                    onClick = { userPickedGroups = userPickedGroups + group.groupKey; selections = selections + (group.groupKey to c.ip) },
                                 )
                             }
                             TextButton(onClick = onOpenFullPicker) {
