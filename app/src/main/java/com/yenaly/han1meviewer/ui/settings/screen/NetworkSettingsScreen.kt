@@ -515,7 +515,7 @@ private object BuiltinProbeCache {
     @Volatile var netSignature: String = ""
 }
 
-private fun currentNetSignature(context: Context): String {
+fun currentNetSignature(context: Context): String {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     val active = cm?.activeNetwork
     val caps = active?.let { cm.getNetworkCapabilities(it) }

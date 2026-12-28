@@ -79,7 +79,7 @@ object StartupCdnOptimizer {
                     Log.i(TAG, "启动优选跳过[${group.groupKey}]：全部节点超时，保留上次结果")
                     return
                 }
-                val top = results.filter { it.reachable }
+                val top = results.filter { it.latencyMs != null }
                     .sortedBy { it.latencyMs ?: Long.MAX_VALUE }
                     .take(5)
                     .map { MediaCdnTopResult(ip = it.ip, region = it.region, latencyMs = it.latencyMs) }
