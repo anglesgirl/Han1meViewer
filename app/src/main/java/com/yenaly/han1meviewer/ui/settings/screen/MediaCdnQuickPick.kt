@@ -22,6 +22,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,8 +41,6 @@ import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedTester
 import com.yenaly.han1meviewer.logic.network.ech.HembedBuiltinPool
 import com.yenaly.han1meviewer.logic.prefs.MediaCdnTopResult
 import com.yenaly.han1meviewer.logic.prefs.Preferences
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -52,12 +51,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 过期（>30 分钟），或网络签名变化；WiFi 与流量都弹，不按传输类型过滤。
  * cdn2020 组无池不触发弹层、只在弹层内显示降级说明。
  * 同进程只弹一次（调用方 rememberSaveable 标记），跳过不改动、确定才写组。
- * 数据优先组 lastTop 落盘快照，无则后台补测、界面显示测速中，3 秒无结果
- * 自动按自动层跳过（withTimeoutOrNull 关闭）；打开不等待测速、不阻塞首页。
+ * 数据来源：组 lastTop 落盘快照。快照新鲜（30 分钟内且网络签名未变）时直接
+ * 用它预选，不等测速；过期或签名变化时先跑内置 247 全量纯 TCP 测速（与弹窗
+ * 同一 [CdnSpeedTester] 路径），弹层显示进度，全部完成后再以本轮最快做最终
+ * 预选（无上次未过期选择时），并刷新 lastTop。测速进行中不因短时间无结果
+ * 自动关弹层；安全上限为全量测速本身的超时兜底，失败/无可达/取消时回退到
+ * 既有快照（无快照则走自动层），用户可随时跳过关闭，不阻塞首页与播放。
+ * javchu 视频组（cdn2020，无池）不参与全量等待，维持降级显示。
  */
 object MediaCdnQuickPickPolicy {
     const val STALE_MS = 30 * 60 * 1000L
-    const val TEST_TIMEOUT_MS = 3000L
+    /** 全量测速安全上限：仅作兜底，正常全量测速远在该时长内完成。 */
+    const val TEST_TIMEOUT_MS = 60_000L
 
     /** 当前站是否有任一有池组需要弹快速选择。 */
     fun shouldShow(context: Context): Boolean {
@@ -72,6 +77,12 @@ object MediaCdnQuickPickPolicy {
                     p.lastNetSignature != signature
             }
     }
+
+    /** 快照是否新鲜：30 分钟内测过且网络签名未变。新鲜时直接预选，不重测等待。 */
+    fun isSnapshotFresh(p: com.yenaly.han1meviewer.logic.prefs.MediaCdnGroupPrefs, signature: String): Boolean =
+        p.lastTop.isNotEmpty() &&
+            System.currentTimeMillis() - p.lastTestedAtMs <= STALE_MS &&
+            p.lastNetSignature == signature
 }
 
 private data class QuickCandidate(
@@ -96,7 +107,8 @@ fun MediaCdnQuickPickSheet(
     // 用户是否已手动点选过该组：补测完成回调据此不再覆盖用户刚点的选择。
     var userPickedGroups by remember(site) { mutableStateOf<Set<String>>(emptySet()) }
     var testing by remember { mutableStateOf(true) }
-    var timedOut by remember { mutableStateOf(false) }
+    // 全量测速进度（已测数/247），测速中显示；完成/失败后归零隐藏。
+    var testDone by remember(site) { mutableIntStateOf(0) }
     // javchu 图片组默认折叠（展开可改）；hanme 只有一组不折叠。
     var imageExpanded by remember { mutableStateOf(false) }
 
@@ -117,12 +129,18 @@ fun MediaCdnQuickPickSheet(
     }
 
     LaunchedEffect(site) {
-        // 有池组：优先 lastTop 落盘快照，空则后台 TCP 补测（3 秒超时自动跳过）。
+        // 有池组数据来源：lastTop 落盘快照。新鲜直接预选；过期/签名变化/无快照时
+        // 等内置 247 全量测速完成后再最终预选，不拿阿里云当前 IP 结果冒充全量最快。
         val poolGroups = groups.filter { it.hasBuiltinPool }
-        var anyTested = false
+        val signature = currentNetSignature(context)
+        var needFullTest = false
         for (group in poolGroups) {
             val p = Preferences.mediaGroup(group.groupKey)
+            val fresh = MediaCdnQuickPickPolicy.isSnapshotFresh(p, signature)
+            if (!fresh) needFullTest = true
             if (p.lastTop.isNotEmpty()) {
+                // 先用既有快照预选（过期快照也先给用户看，后续全量完成会再更新，
+                // 除非用户已手动点选）；无快照的组等全量完成后再预选。
                 val cands = p.lastTop.take(5).map { top ->
                     val info = HembedBuiltinPool.byIp(top.ip)
                     QuickCandidate(
@@ -135,21 +153,18 @@ fun MediaCdnQuickPickSheet(
                 preselect(group, cands)
             }
         }
-        val needTest = poolGroups.any { Preferences.mediaGroup(it.groupKey).lastTop.isEmpty() }
-        if (needTest) {
+        if (needFullTest) {
+            testDone = 0
             val results = withTimeoutOrNull(MediaCdnQuickPickPolicy.TEST_TIMEOUT_MS) {
                 CdnSpeedTester.testPairs(
                     pairs = HembedBuiltinPool.IPS.map { it.regionZh to it.ip },
+                    onResult = { testDone += 1 },
                 )
             }
-            if (results == null) {
-                timedOut = true
-            } else {
-                anyTested = true
-                val byIp = results.associateBy { it.ip }
+            // results==null 为安全上限超时/取消：不自动关弹层，回退既有快照预选。
+            if (results != null) {
                 val top5 = results.filter { it.latencyMs != null }.take(5)
                 for (group in poolGroups) {
-                    if (Preferences.mediaGroup(group.groupKey).lastTop.isNotEmpty()) continue
                     val cands = top5.map { r ->
                         val info = HembedBuiltinPool.byIp(r.ip)
                         QuickCandidate(
@@ -159,8 +174,10 @@ fun MediaCdnQuickPickSheet(
                             isLast = false,
                         )
                     }
+                    // 全量完成最终预选：无上次未过期选择时预选本轮最快；
+                    // 用户已手动点选的组 preselect 内部直接跳过，不覆盖。
                     preselect(group, cands)
-                    // 补测结果落盘，供下次启动免测速（只写自动层快照，不覆盖手动）。
+                    // 全量结果落盘刷新快照，供下次启动免测速（只写自动层快照，不覆盖手动）。
                     val now = System.currentTimeMillis()
                     Preferences.updateMediaGroup(group.groupKey) {
                         it.copy(
@@ -168,18 +185,13 @@ fun MediaCdnQuickPickSheet(
                                 MediaCdnTopResult(r.ip, HembedBuiltinPool.byIp(r.ip)?.regionZh ?: r.region, r.latencyMs)
                             },
                             lastTestedAtMs = now,
-                            lastNetSignature = currentNetSignature(context),
+                            lastNetSignature = signature,
                         )
                     }
-                    byIp.size
                 }
             }
         }
         testing = false
-        if (timedOut && !anyTested) {
-            // 3 秒无结果：按自动层自动跳过，不改动现有选择。
-            onDismiss()
-        }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -204,9 +216,19 @@ fun MediaCdnQuickPickSheet(
                 modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
             )
             if (testing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    progress = {
+                        if (HembedBuiltinPool.IPS.isEmpty()) 0f
+                        else testDone.toFloat() / HembedBuiltinPool.IPS.size
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Text(
-                    stringResource(R.string.media_cdn_quick_testing),
+                    stringResource(
+                        R.string.media_cdn_quick_testing_progress,
+                        testDone,
+                        HembedBuiltinPool.IPS.size,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
                 )
@@ -331,7 +353,9 @@ fun MediaCdnQuickPickSheet(
                         }
                         onDismiss()
                     },
-                    enabled = !testing,
+                    // 全量测速未完成且用户未手动点选时禁用确认，避免半程结果冒充
+                    // 最终预选被直接写入；用户已点选（或缓存新鲜未测速）时可确认。
+                    enabled = !testing || userPickedGroups.isNotEmpty(),
                 ) { Text(stringResource(R.string.confirm)) }
             }
             Spacer(Modifier.height(12.dp))

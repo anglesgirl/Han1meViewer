@@ -333,6 +333,7 @@
     <string name="media_cdn_quick_more">更多節點 ›</string>
     <string name="media_cdn_quick_skip">跳過</string>
     <string name="media_cdn_quick_testing">測速中…</string>
+    <string name="media_cdn_quick_testing_progress">全量測速中… %1$d/%2$d</string>
     <string name="media_cdn_more_actions">更多</string>
     <string name="custom_hosts">自定義 Hosts</string>
     <string name="custom_hosts_format">多個 IP 以逗號分隔，如 1.2.3.4,5.6.7.8</string>

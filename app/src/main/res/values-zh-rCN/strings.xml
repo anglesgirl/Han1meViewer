@@ -315,6 +315,7 @@
     <string name="media_cdn_quick_more">更多节点 ›</string>
     <string name="media_cdn_quick_skip">跳过</string>
     <string name="media_cdn_quick_testing">测速中…</string>
+    <string name="media_cdn_quick_testing_progress">全量测速中… %1$d/%2$d</string>
     <string name="media_cdn_more_actions">更多</string>
     <string name="diag_log">诊断日志</string>
     <string name="diag_log_summary">记录网络与播放流程（含每步耗时），用于排查加载慢或加载失败。默认关闭。</string>

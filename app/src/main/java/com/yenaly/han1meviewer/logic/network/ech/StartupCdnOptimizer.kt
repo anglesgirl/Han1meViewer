@@ -1,7 +1,6 @@
 package com.yenaly.han1meviewer.logic.network.ech
 
 import android.util.Log
-import com.yenaly.han1meviewer.constant.CdnRegionNode
 import com.yenaly.han1meviewer.constant.MediaCdnGroup
 import com.yenaly.han1meviewer.constant.mediaCdnGroupsFor
 import com.yenaly.han1meviewer.logic.prefs.AppDataStore
@@ -11,7 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -19,8 +17,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 不要等播不了再去设置里看）。
  *
  * 后台跑，不阻塞启动：按当前站分组，只对已有内置池的 hembed 组做——
- * 阿里云 DoH 实时解析 hembed 域名，对解析出的 IP 测纯 TCP 延迟（443 连通
- * 即算可达），选最快的写进该组自动层，并落盘 Top 快照供启动快速选择免测速。
+ * 对内置 247 池做纯 TCP 443 全量测速（并发 14、单 IP 超时 2 秒，与弹窗同一
+ * [CdnSpeedTester] 口径），选最快的写进该组自动层，并落盘 Top 快照供启动快速
+ * 选择免测速。早期版本只测阿里云解析出的约 5 个 IP，会把阿里云当前最快冒充
+ * 全量最快（2026-12-28 用户真机反馈），故改为全量；阿里云实时解析仅在弹窗
+ * 「阿里云当前 IP」页签使用，本优选器不再走该路径。
  * 只写自动层：用户手动固定的 IP 优先级更高，不会被覆盖；cdn2020 组无池，
  * 本优选不写任何假结果（走正常解析）。
  *
@@ -63,16 +64,13 @@ object StartupCdnOptimizer {
         }
     }
 
-    /** 对单个 hembed 组：阿里云解析 + TCP 测速，写自动层 + Top 快照（不覆盖手动）。 */
+    /** 对单个 hembed 组：内置 247 全量 TCP 测速，写自动层 + Top 快照（不覆盖手动）。 */
     private suspend fun optimizeGroup(group: MediaCdnGroup) {
         try {
-                val ips = withContext(Dispatchers.IO) { AliyunDoh.resolveHostIps(group.primaryHost) }
-                if (ips.isEmpty()) {
-                    Log.i(TAG, "启动优选跳过[${group.groupKey}]：解析为空，保留上次结果")
-                    return
-                }
-                val results = CdnSpeedTester.testAll(
-                    nodes = listOf(CdnRegionNode(AliyunDoh.RESOLVE_REGION, ips)),
+                // 全量测内置 247 池（与弹窗同一 testPairs 路径），不走阿里云解析：
+                // 否则 lastTop 只有阿里云当前约 5 个 IP，快速选择会拿它冒充全量最快。
+                val results = CdnSpeedTester.testPairs(
+                    pairs = HembedBuiltinPool.IPS.map { it.regionZh to it.ip },
                 )
                 val fastest = CdnSpeedTester.fastest(results)
                 if (fastest == null) {
