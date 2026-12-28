@@ -263,29 +263,37 @@ object EchDoh {
 
     fun resolve(host: String): List<InetAddress> {
         // 媒体 CDN 自定义节点 IP：用户在设置中选择区域或手动填写后，
-        // 两个等价域名（vdownload.hembed.com / 1497203185.rsc.cdn77.org）直接解析到指定 IP。
+        // 两个等价域名（vdownload.hembed.com / 1497203185.rsc.cdn77.org）优先用指定 IP，
+        // 后面接正常 DNS 解析结果兜底（手动 IP 失效时本次连接自动尝试下一个）。
+        // SNI/证书仍按原域名；vdownload-N 子域不在此范围。
         val lowerHost = host.lowercase()
         if (lowerHost == HANIME_MEDIA_CDN_HOST.lowercase() ||
             lowerHost == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
         ) {
             val nodeIps = Preferences.mediaCdnNodeIps
             if (nodeIps.isNotEmpty()) {
-                val addrs = nodeIps.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
-                if (addrs.isNotEmpty()) {
+                val pinned = nodeIps.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+                // 正常解析兜底：走下面的缓存/DoH 解析取结果，拼在手动 IP 后面去重。
+                val fallback = resolveViaDoh(host)
+                val merged = (pinned + fallback).distinctBy { it.hostAddress }
+                if (merged.isNotEmpty()) {
                     val manualIp = Preferences.hembedManualIp.trim()
                     if (manualIp.isNotEmpty()) {
-                        EchTrace.event("hembed 手动 IP 生效 $host -> $manualIp (source=${Preferences.hembedManualSource})")
+                        EchTrace.event("hembed 手动 IP 生效 $host -> ${merged.joinToString { it.hostAddress ?: "?" }} (首选=${pinned.firstOrNull()?.hostAddress}, source=${Preferences.hembedManualSource}, 兜底=${fallback.size}个)")
                     } else {
-                        EchTrace.event("CDN 节点 IP 直连 $host -> ${addrs.joinToString { it.hostAddress ?: "?" }}")
+                        EchTrace.event("CDN 节点 IP 直连 $host -> ${merged.joinToString { it.hostAddress ?: "?" }}")
                     }
-                    return addrs
+                    DiagLog.log("dns", "$host pinned=${pinned.mapNotNull { it.hostAddress }} fallback=${fallback.size} -> ${merged.mapNotNull { it.hostAddress }}")
+                    return merged
                 }
             }
         }
+        return resolveViaDoh(host)
+    }
 
+    private fun resolveViaDoh(host: String): List<InetAddress> {
         val now = System.currentTimeMillis()
         dnsCache[host]?.let { if (it.expireAt > now) return it.addrs }
-
         val r = resolver() ?: return emptyList()
         return try {
             val addrs = r.lookup(host)

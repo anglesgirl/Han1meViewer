@@ -113,19 +113,23 @@ class HDns : Dns {
         }
 
         // 媒体 CDN 选区节点 IP：用户选了区域（或手动填了 IP）后，
-        // vdownload.hembed.com / 1497203185.rsc.cdn77.org 直接解析到指定节点。
-        // 图片和视频都是这个 host，选区对两者都生效。
+        // vdownload.hembed.com / 1497203185.rsc.cdn77.org 优先解析到指定节点，
+        // 后面接正常解析结果兜底（手动 IP 失效时本次连接自动尝试下一个）。
+        // 图片和视频都是这个 host，选区对两者都生效；SNI/证书仍按原域名。
         val lowerHost = hostname.lowercase()
         if (lowerHost == HANIME_MEDIA_CDN_HOST.lowercase() ||
             lowerHost == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
         ) {
             val nodeIps = Preferences.mediaCdnNodeIps
             if (nodeIps.isNotEmpty()) {
-                val addrs = nodeIps.mapNotNull {
+                val pinned = nodeIps.mapNotNull {
                     runCatching { InetAddress.getByName(it) }.getOrNull()
                 }
-                if (addrs.isNotEmpty()) {
-                    return addrs.map {
+                if (pinned.isNotEmpty()) {
+                    val fallback = resolveNormal(hostname)
+                    val merged = (pinned + fallback).distinctBy { it.hostAddress }
+                    DiagLog.log("dns", "$hostname pinned=${pinned.mapNotNull { it.hostAddress }} fallback=${fallback.size} -> ${merged.mapNotNull { it.hostAddress }}")
+                    return merged.map {
                         InetAddress.getByAddress(hostname, it.address)
                     }
                 }
@@ -144,6 +148,11 @@ class HDns : Dns {
             }
         }
 
+        return resolveNormal(hostname)
+    }
+
+    /** 正常解析路径（自定义 DoH 或系统 DNS），供手动 IP 兜底与无指定时共用。 */
+    private fun resolveNormal(hostname: String): List<InetAddress> {
         val dohUrl = DohConfig.resolveUrl()
         if (!dohUrl.isNullOrBlank()) {
             return runCatching { lookupByDoH(dohUrl, hostname) }
@@ -153,7 +162,6 @@ class HDns : Dns {
                     Dns.SYSTEM.lookup(hostname)
                 }
         }
-
         return Dns.SYSTEM.lookup(hostname)
     }
 
@@ -211,14 +219,18 @@ class HDns : Dns {
         if (host == GETCHU_HOSTNAME) {
             return getchuIps.distinct()
         }
-        // hembed 内置池手动点选 / 媒体 CDN 指定节点：两域名优先返回指定 IP（与 lookup 同口径）
+        // hembed 内置池手动点选 / 媒体 CDN 指定节点：两域名优先返回指定 IP，
+        // 后接正常解析兜底（与 lookup 同口径，手动失效时自动试下一个）。
         val lowerHost2 = host.lowercase()
         if (lowerHost2 == HANIME_MEDIA_CDN_HOST.lowercase() ||
             lowerHost2 == HANIME_BACKUP_MEDIA_CDN_HOST.lowercase()
         ) {
             val nodeIps2 = Preferences.mediaCdnNodeIps
             if (nodeIps2.isNotEmpty()) {
-                return nodeIps2.distinct()
+                val fallback = runCatching { resolveNormal(host) }
+                    .getOrDefault(emptyList())
+                    .mapNotNull { it.hostAddress }
+                return (nodeIps2 + fallback).distinct()
             }
         }
 

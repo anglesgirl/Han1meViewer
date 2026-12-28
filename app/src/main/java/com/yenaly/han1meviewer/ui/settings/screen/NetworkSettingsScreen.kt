@@ -8,20 +8,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,13 +50,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.yenaly.han1meviewer.R
-import com.yenaly.han1meviewer.constant.CdnRegionNode
 import com.yenaly.han1meviewer.logic.network.DohConfig
 import com.yenaly.han1meviewer.logic.network.HProxySelector
 import com.yenaly.han1meviewer.logic.network.ech.AliyunDoh
+import com.yenaly.han1meviewer.logic.network.ech.BuiltinHembedIp
 import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedResult
 import com.yenaly.han1meviewer.logic.network.ech.CdnSpeedTester
 import com.yenaly.han1meviewer.logic.network.ech.DiagLog
+import com.yenaly.han1meviewer.logic.network.ech.HembedBuiltinPool
 import com.yenaly.han1meviewer.logic.prefs.Preferences
 import com.yenaly.han1meviewer.ui.component.dialog.ChoiceDialog
 import com.yenaly.han1meviewer.ui.component.dialog.ConfirmDialog
@@ -59,9 +68,12 @@ import com.yenaly.han1meviewer.ui.component.settings.SettingsGroupTitle
 import com.yenaly.han1meviewer.ui.component.list.lazy.LazyColumn
 import com.yenaly.han1meviewer.ui.component.preview.ComponentPreview
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import java.net.ConnectivityManager
+import java.net.NetworkInterface
 
 data class NetworkSettingsUiState(
     val domainName: String,
@@ -107,7 +119,6 @@ private sealed interface NetworkEditDialog : Parcelable {
     @Parcelize data object CustomMirrorSite : NetworkEditDialog
     @Parcelize data object Preset : NetworkEditDialog
     @Parcelize data object MediaCdnRegion : NetworkEditDialog
-    @Parcelize data object HembedBuiltinPool : NetworkEditDialog
 }
 
 @Composable
@@ -148,8 +159,6 @@ fun NetworkSettingsScreen(
     onDismissDohTest: () -> Unit,
     onApplyProxy: (Int, String, Int) -> Unit,
     onOpenApplyDeepLinks: () -> Unit,
-    onHembedManualIpChanged: () -> Unit = {},
-    hembedManualIpSummary: String = "内置 232 个 IP 直接测速，点选固定",
 ) {
     // 本页编辑类对话框互斥，用一个可保存的 sealed 状态代替一组布尔
     var dialog by rememberSaveable { mutableStateOf<NetworkEditDialog?>(null) }
@@ -232,18 +241,6 @@ fun NetworkSettingsScreen(
         )
     }
 
-    if (dialog == NetworkEditDialog.HembedBuiltinPool) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { dialog = null },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                HembedBuiltinPoolScreen(onManualIpChanged = { onHembedManualIpChanged() })
-            }
-        }
-    }
     if (isDelayTesting) {
         DelayTestDialog(
             currentHost = currentHost,
@@ -400,14 +397,6 @@ fun NetworkSettingsScreen(
                 onClick = onOpenDelayTest,
             )
         }
-        item {
-            SettingNavigationItem(
-                title = "hembed 内置 IP 池（点选测速）",
-                summary = hembedManualIpSummary,
-                iconRes = R.drawable.baseline_domain_24,
-                onClick = { dialog = NetworkEditDialog.HembedBuiltinPool },
-            )
-        }
 
         item {
             SettingNavigationItem(
@@ -446,31 +435,121 @@ private fun NetworkChoiceDialog(
     )
 }
 
+private enum class MediaCdnTab { ALIYUN, BUILTIN }
+
+private enum class BuiltinFilter {
+    ALL, REACHABLE, IPV4, IPV6
+}
+
+// 内置池测速结果内存缓存：30 分钟内复用；网络签名变化自动失效。
+private object BuiltinProbeCache {
+    const val TTL_MS = 30 * 60 * 1000L
+    @Volatile var results: Map<String, Long?>? = null
+    @Volatile var testedAtMs: Long = 0L
+    @Volatile var netSignature: String = ""
+}
+
+private fun currentNetSignature(context: Context): String {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    val active = cm?.activeNetwork
+    val caps = active?.let { cm.getNetworkCapabilities(it) }
+    val transports = listOf(
+        "wifi" to (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true),
+        "cell" to (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true),
+        "eth" to (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) == true),
+    ).filter { it.second }.joinToString(",") { it.first }
+    val op = runCatching {
+        (context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager)
+            ?.networkOperatorName.orEmpty()
+    }.getOrDefault("")
+    val v6 = runCatching {
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .flatMap { it.interfaceAddresses.orEmpty() }
+            .any { it.address?.let { a -> !a.isLoopbackAddress && a.hostAddress?.contains(':') == true } == true }
+    }.getOrDefault(false)
+    return "$transports|$op|v6=$v6"
+}
+
 @Composable
 private fun MediaCdnRegionDialog(
     onDismiss: () -> Unit,
     onSelectRegion: (String) -> Unit,
 ) {
-    // 阿里云解析到的 IP（顺序固定，测速结果逐个对上来）；测速结果（逐个回调进来）
-    var resolvedIps by remember { mutableStateOf<List<String>>(emptyList()) }
-    val speedResults = remember { mutableStateListOf<CdnSpeedResult>() }
-    var resolving by remember { mutableStateOf(false) }
-    // 解析失败原因：null = 没失败，"" = 解析成功但没返回 IP，其他 = 异常信息
-    var resolveFailed by remember { mutableStateOf<String?>(null) }
-    var speedTesting by remember { mutableStateOf(false) }
-    var speedTested by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val currentManual = Preferences.hembedManualIp.trim()
+    // 默认页签：停在当前生效来源对应的页签，没有生效则停阿里云页签。
+    var tab by remember {
+        mutableStateOf(
+            when {
+                currentManual.isNotEmpty() -> MediaCdnTab.BUILTIN
+                Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank() -> MediaCdnTab.ALIYUN
+                else -> MediaCdnTab.ALIYUN
+            }
+        )
+    }
+    var selectedAliyun by remember { mutableStateOf<String?>(null) }
+    var selectedBuiltin by remember { mutableStateOf(currentManual.takeIf { it.isNotEmpty() }) }
+    var autoSelected by remember { mutableStateOf(false) }
 
-    // 先用阿里云 DoH 实时解析 vdownload.hembed.com 拿当前 IP，再对这些 IP 测速取最快。
-    // CDN77 再怎么改，解析到的都是当前可用的 IP，不会因为硬编码表过时而选错。
-    fun startResolveAndTest() {
-        if (resolving || speedTesting) return
+    // ---- 阿里云页签状态 ----
+    var resolvedIps by remember { mutableStateOf<List<String>>(emptyList()) }
+    val aliyunResults = remember { mutableStateListOf<CdnSpeedResult>() }
+    var resolving by remember { mutableStateOf(false) }
+    var resolveFailed by remember { mutableStateOf<String?>(null) }
+    var aliyunTesting by remember { mutableStateOf(false) }
+    var aliyunJob by remember { mutableStateOf<Job?>(null) }
+
+    // ---- 内置池页签状态 ----
+    val builtinResults = remember { mutableStateListOf<CdnSpeedResult>() }
+    var builtinTesting by remember { mutableStateOf(false) }
+    var builtinJob by remember { mutableStateOf<Job?>(null) }
+    var builtinDone by remember { mutableIntStateOf(0) }
+    var builtinFilter by remember { mutableStateOf(BuiltinFilter.ALL) }
+    var regionFilter by remember { mutableStateOf<String?>(null) }
+    var extraCandidates by remember { mutableStateOf<List<BuiltinHembedIp>>(emptyList()) }
+    var manualIpText by remember { mutableStateOf("") }
+    var manualIpResult by remember { mutableStateOf<CdnSpeedResult?>(null) }
+    var manualTesting by remember { mutableStateOf(false) }
+    var showManualFill by remember { mutableStateOf(false) }
+    var refreshingPool by remember { mutableStateOf(false) }
+
+    val allBuiltin: List<BuiltinHembedIp> = remember(extraCandidates) {
+        (HembedBuiltinPool.IPS + extraCandidates).distinctBy { it.ip }
+    }
+    val resultByIp: Map<String, CdnSpeedResult> = remember(builtinResults.toList()) {
+        builtinResults.associateBy { it.ip }
+    }
+    val fastestBuiltin = remember(builtinResults) { CdnSpeedTester.fastest(builtinResults) }
+    val fastestAliyun = remember(aliyunResults) { CdnSpeedTester.fastest(aliyunResults) }
+
+    fun builtinSorted(): List<BuiltinHembedIp> {
+        val sorted = allBuiltin.sortedWith(
+            compareBy<BuiltinHembedIp> { resultByIp[it.ip]?.latencyMs == null && resultByIp.containsKey(it.ip) }
+                .thenBy { resultByIp[it.ip]?.latencyMs ?: Long.MAX_VALUE }
+                .thenBy { it.ip }
+        )
+        return sorted.filter { item ->
+            val r = resultByIp[item.ip]
+            val passFilter = when (builtinFilter) {
+                BuiltinFilter.ALL -> true
+                BuiltinFilter.REACHABLE -> r?.latencyMs != null
+                BuiltinFilter.IPV4 -> !item.isV6
+                BuiltinFilter.IPV6 -> item.isV6
+            }
+            val passRegion = regionFilter == null || item.regionZh == regionFilter
+            passFilter && passRegion
+        }
+    }
+
+    fun startAliyunResolveAndTest() {
+        if (resolving || aliyunTesting) return
         resolving = true
         resolveFailed = null
         resolvedIps = emptyList()
-        speedResults.clear()
-        speedTested = false
-        scope.launch {
+        aliyunResults.clear()
+        selectedAliyun = null
+        aliyunJob = scope.launch {
             val ips = runCatching {
                 withContext(Dispatchers.IO) { AliyunDoh.resolveMediaCdnIps() }
             }.getOrElse {
@@ -485,144 +564,413 @@ private fun MediaCdnRegionDialog(
                 return@launch
             }
             resolvedIps = ips
-            speedTesting = true
-            speedTested = true
-            CdnSpeedTester.testAll(
-                nodes = listOf(CdnRegionNode(AliyunDoh.RESOLVE_REGION, ips)),
-                onResult = { speedResults.add(it) },
+            aliyunTesting = true
+            val sorted = CdnSpeedTester.testPairs(
+                pairs = ips.map { AliyunDoh.RESOLVE_REGION to it },
+                onResult = { r ->
+                    val idx = aliyunResults.indexOfFirst { it.ip == r.ip }
+                    if (idx >= 0) aliyunResults[idx] = r else aliyunResults.add(r)
+                    CdnSpeedTester.fastest(aliyunResults)?.let { f ->
+                        if (selectedAliyun == null) selectedAliyun = f.ip
+                    }
+                },
             )
-            speedTesting = false
+            aliyunTesting = false
+            CdnSpeedTester.fastest(sorted)?.let { selectedAliyun = it.ip }
         }
     }
 
-    // 打开就自动跑一次解析 + 测速
-    LaunchedEffect(Unit) { startResolveAndTest() }
+    fun startBuiltinTest(force: Boolean = false) {
+        if (builtinTesting) return
+        val signature = currentNetSignature(context)
+        val cached = BuiltinProbeCache.results
+        val cacheFresh = cached != null &&
+            System.currentTimeMillis() - BuiltinProbeCache.testedAtMs < BuiltinProbeCache.TTL_MS &&
+            BuiltinProbeCache.netSignature == signature
+        if (!force && cacheFresh && cached != null) {
+            builtinResults.clear()
+            builtinResults.addAll(cached.map { (ip, ms) ->
+                val info = allBuiltin.firstOrNull { it.ip == ip }
+                CdnSpeedResult(info?.regionZh ?: "地域未知", ip, ms)
+            })
+            builtinDone = builtinResults.size
+            fastestBuiltin?.let { selectedBuiltin = it.ip }
+            return
+        }
+        builtinResults.clear()
+        builtinDone = 0
+        builtinTesting = true
+        builtinJob = scope.launch {
+            val sorted = CdnSpeedTester.testPairs(
+                pairs = allBuiltin.map { it.regionZh to it.ip },
+                onResult = { r ->
+                    val idx = builtinResults.indexOfFirst { it.ip == r.ip }
+                    if (idx >= 0) builtinResults[idx] = r else builtinResults.add(r)
+                    builtinDone = builtinResults.size
+                },
+            )
+            builtinTesting = false
+            builtinDone = sorted.size
+            BuiltinProbeCache.results = sorted.associate { it.ip to it.latencyMs }
+            BuiltinProbeCache.testedAtMs = System.currentTimeMillis()
+            BuiltinProbeCache.netSignature = signature
+            CdnSpeedTester.fastest(sorted)?.let { selectedBuiltin = it.ip }
+        }
+    }
 
-    // 测完里最快的一个（全部超时时为 null）；对话框内自动选中它
-    val fastest = CdnSpeedTester.fastest(speedResults)
+    fun refreshPool() {
+        if (refreshingPool || builtinTesting) return
+        refreshingPool = true
+        scope.launch {
+            val found = mutableSetOf<String>()
+            repeat(6) {
+                runCatching { withContext(Dispatchers.IO) { AliyunDoh.resolveMediaCdnIps() } }
+                    .getOrDefault(emptyList()).forEach { found.add(it) }
+            }
+            val known = allBuiltin.map { it.ip }.toSet()
+            val fresh = found.filter { it !in known }.map { ip ->
+                val info = HembedBuiltinPool.byIp(ip)
+                info ?: BuiltinHembedIp(ip, "", "地域未知", "Unknown", "", "", 0, "", ip.contains(':'))
+            }
+            if (fresh.isNotEmpty()) {
+                extraCandidates = (extraCandidates + fresh).distinctBy { it.ip }
+                // 追加的新 IP 立刻 TCP 测并并入结果
+                val sortedNew = CdnSpeedTester.testPairs(pairs = fresh.map { it.regionZh to it.ip })
+                sortedNew.forEach { r ->
+                    val idx = builtinResults.indexOfFirst { it.ip == r.ip }
+                    if (idx >= 0) builtinResults[idx] = r else builtinResults.add(r)
+                }
+                builtinDone = builtinResults.size
+            }
+            refreshingPool = false
+        }
+    }
 
-    // 不指定：关掉自动测速、清掉选区与手动 IP，走正常 DNS 解析
+    fun testManualIp() {
+        val ip = manualIpText.trim()
+        if (ip.isEmpty() || manualTesting) return
+        manualTesting = true
+        scope.launch {
+            val ms = CdnSpeedTester.testSingle(ip)
+            manualIpResult = CdnSpeedResult("手动补填", ip, ms)
+            if (ms != null) selectedBuiltin = ip
+            manualTesting = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        startAliyunResolveAndTest()
+        startBuiltinTest(force = false)
+    }
+
     fun selectNoPin() {
         Preferences.mediaCdnAutoPick = false
         onSelectRegion("")
     }
 
+    fun currentSelection(): Pair<MediaCdnTab, String?> = when (tab) {
+        MediaCdnTab.ALIYUN -> tab to selectedAliyun
+        MediaCdnTab.BUILTIN -> tab to (selectedBuiltin ?: manualIpResult?.ip?.takeIf { manualIpResult?.latencyMs != null })
+    }
+
+    val (selTab, selIp) = currentSelection()
+    val canConfirm = !autoSelected && selIp != null
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.media_cdn_region)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (resolving) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(
-                        stringResource(R.string.media_cdn_resolving),
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
+            Column {
+                // 当前生效摘要
+                val summary = when {
+                    Preferences.hembedManualIp.isNotBlank() ->
+                        stringResource(R.string.media_cdn_current_manual, Preferences.hembedManualIp, Preferences.hembedManualSource)
+                    Preferences.mediaCdnAutoPick && Preferences.mediaCdnAutoIp.isNotBlank() ->
+                        stringResource(R.string.media_cdn_current_auto, Preferences.mediaCdnAutoIpRegion, Preferences.mediaCdnAutoIp)
+                    Preferences.mediaCdnNodeIps.isNotEmpty() ->
+                        stringResource(R.string.media_cdn_current_pinned, Preferences.mediaCdnNodeIps.joinToString())
+                    else -> stringResource(R.string.media_cdn_current_none)
+                }
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Spacer(Modifier.height(8.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = tab == MediaCdnTab.ALIYUN,
+                        onClick = { tab = MediaCdnTab.ALIYUN },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        label = { Text(stringResource(R.string.media_cdn_tab_aliyun)) },
+                    )
+                    SegmentedButton(
+                        selected = tab == MediaCdnTab.BUILTIN,
+                        onClick = { tab = MediaCdnTab.BUILTIN },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        label = { Text(stringResource(R.string.media_cdn_tab_builtin, allBuiltin.size)) },
                     )
                 }
-                val failed = resolveFailed
-                if (failed != null) {
-                    Text(
-                        text = if (failed.isEmpty()) {
-                            stringResource(R.string.media_cdn_resolve_empty)
-                        } else {
-                            stringResource(R.string.media_cdn_resolve_failed, failed)
-                        },
-                        color = Color(0xFFF44336),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Button(
-                        onClick = { startResolveAndTest() },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.media_cdn_retest))
+                Spacer(Modifier.height(8.dp))
+
+                if (tab == MediaCdnTab.ALIYUN) {
+                    if (resolving) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(
+                            stringResource(R.string.media_cdn_resolving),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
-                }
-                if (resolvedIps.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.media_cdn_resolved, resolvedIps.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-                    )
-                    resolvedIps.forEach { ip ->
-                        val result = speedResults.firstOrNull { it.ip == ip }
-                        val isFastest = fastest?.ip == ip
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                ip,
-                                Modifier.weight(1f),
-                                color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified,
+                    val failed = resolveFailed
+                    if (failed != null) {
+                        Text(
+                            text = if (failed.isEmpty()) {
+                                stringResource(R.string.media_cdn_resolve_empty)
+                            } else {
+                                stringResource(R.string.media_cdn_resolve_failed, failed)
+                            },
+                            color = Color(0xFFF44336),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Button(
+                            onClick = { startAliyunResolveAndTest() },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        ) { Text(stringResource(R.string.media_cdn_retest)) }
+                    }
+                    if (resolvedIps.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.media_cdn_resolved, resolvedIps.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                        )
+                        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            resolvedIps.forEach { ip ->
+                                val result = aliyunResults.firstOrNull { it.ip == ip }
+                                val isFastest = fastestAliyun?.ip == ip
+                                val isSelected = selectedAliyun == ip
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .selectable(selected = isSelected, onClick = { selectedAliyun = ip; autoSelected = false })
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(selected = isSelected, onClick = { selectedAliyun = ip; autoSelected = false })
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(ip, Modifier.weight(1f), color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified)
+                                    if (isFastest) {
+                                        Text(stringResource(R.string.media_cdn_fastest), color = Color(0xFF4CAF50), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
+                                    }
+                                    Text(
+                                        text = when {
+                                            result == null -> "..."
+                                            result.latencyMs == null -> stringResource(R.string.media_cdn_latency_timeout)
+                                            else -> "${result.latencyMs}ms"
+                                        },
+                                        color = when {
+                                            result?.latencyMs == null -> Color.Gray
+                                            isFastest -> Color(0xFF4CAF50)
+                                            result.latencyMs < 300 -> Color(0xFF4CAF50)
+                                            result.latencyMs <= 1000 -> Color(0xFFFFA000)
+                                            else -> Color(0xFFF44336)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // 内置池页签
+                    if (builtinTesting) {
+                        LinearProgressIndicator(
+                            progress = { if (allBuiltin.isEmpty()) 0f else builtinDone.toFloat() / allBuiltin.size },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "$builtinDone/${allBuiltin.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(BuiltinFilter.entries.toList()) { f ->
+                            FilterChip(
+                                selected = builtinFilter == f,
+                                onClick = { builtinFilter = f },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (f) {
+                                                BuiltinFilter.ALL -> R.string.media_cdn_filter_all
+                                                BuiltinFilter.REACHABLE -> R.string.media_cdn_filter_reachable
+                                                BuiltinFilter.IPV4 -> R.string.media_cdn_filter_ipv4
+                                                BuiltinFilter.IPV6 -> R.string.media_cdn_filter_ipv6
+                                            }
+                                        )
+                                    )
+                                },
                             )
-                            if (isFastest) {
+                        }
+                    }
+                    val regions = remember(allBuiltin) {
+                        allBuiltin.groupingBy { it.regionZh }.eachCount().entries
+                            .sortedByDescending { it.value }.map { it.key }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = regionFilter == null,
+                                onClick = { regionFilter = null },
+                                label = { Text(stringResource(R.string.media_cdn_filter_all_regions)) },
+                            )
+                        }
+                        items(regions) { region ->
+                            FilterChip(
+                                selected = regionFilter == region,
+                                onClick = { regionFilter = region },
+                                label = { Text(region) },
+                            )
+                        }
+                    }
+                    val shown = builtinSorted()
+                    Text(
+                        stringResource(R.string.media_cdn_builtin_shown, shown.size, allBuiltin.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(shown, key = { it.ip }) { item ->
+                            val r = resultByIp[item.ip]
+                            val isFastest = fastestBuiltin?.ip == item.ip
+                            val isSelected = selectedBuiltin == item.ip
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .selectable(selected = isSelected, onClick = { selectedBuiltin = item.ip; autoSelected = false })
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = isSelected, onClick = { selectedBuiltin = item.ip; autoSelected = false })
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.ip, color = if (isFastest) Color(0xFF4CAF50) else Color.Unspecified, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = item.regionZh +
+                                            (if (item.code.isNotBlank()) " (${item.code})" else "") +
+                                            (if (item.isV6) " · IPv6" else ""),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.Gray,
+                                    )
+                                }
+                                if (isFastest) {
+                                    Text(stringResource(R.string.media_cdn_fastest), color = Color(0xFF4CAF50), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
+                                }
                                 Text(
-                                    stringResource(R.string.media_cdn_fastest),
-                                    color = Color(0xFF4CAF50),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(end = 8.dp),
+                                    text = when {
+                                        r == null -> "..."
+                                        r.latencyMs == null -> stringResource(R.string.media_cdn_latency_timeout)
+                                        else -> "${r.latencyMs}ms"
+                                    },
+                                    color = when {
+                                        r?.latencyMs == null -> Color.Gray
+                                        isFastest -> Color(0xFF4CAF50)
+                                        r.latencyMs < 300 -> Color(0xFF4CAF50)
+                                        r.latencyMs <= 1000 -> Color(0xFFFFA000)
+                                        else -> Color(0xFFF44336)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
-                            Text(
-                                text = when {
-                                    result == null -> "..."
-                                    result.latencyMs == null -> stringResource(R.string.media_cdn_latency_timeout)
-                                    else -> "${result.latencyMs}ms"
-                                },
-                                color = when {
-                                    result?.latencyMs == null -> Color.Gray
-                                    isFastest -> Color(0xFF4CAF50)
-                                    // 首字节耗时（HTTPS 握手 + 响应头），量级比 TCP 连通大得多
-                                    result.latencyMs < 1500 -> Color(0xFF4CAF50)
-                                    result.latencyMs <= 3000 -> Color(0xFFFFA000)
-                                    else -> Color(0xFFF44336)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
                         }
                     }
-                    if (speedTested && !speedTesting) {
-                        Button(
-                            onClick = { startResolveAndTest() },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        ) {
-                            Text(stringResource(R.string.media_cdn_retest))
+                    TextButton(onClick = { refreshPool() }, enabled = !refreshingPool && !builtinTesting) {
+                        Text(if (refreshingPool) stringResource(R.string.media_cdn_refreshing_pool) else stringResource(R.string.media_cdn_refresh_pool))
+                    }
+                    TextButton(onClick = { showManualFill = !showManualFill }) {
+                        Text(if (showManualFill) stringResource(R.string.media_cdn_manual_collapse) else stringResource(R.string.media_cdn_manual_fill))
+                    }
+                    if (showManualFill) {
+                        OutlinedTextField(
+                            value = manualIpText,
+                            onValueChange = { manualIpText = it },
+                            label = { Text(stringResource(R.string.media_cdn_manual_ip_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(onClick = { testManualIp() }, enabled = !manualTesting && manualIpText.isNotBlank()) {
+                                Text(if (manualTesting) stringResource(R.string.media_cdn_manual_testing) else stringResource(R.string.media_cdn_manual_test))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            manualIpResult?.let { mr ->
+                                Text(
+                                    text = if (mr.latencyMs != null) {
+                                        stringResource(R.string.media_cdn_manual_reachable, mr.ip, mr.latencyMs)
+                                    } else {
+                                        stringResource(R.string.media_cdn_manual_unreachable, mr.ip)
+                                    },
+                                    color = if (mr.latencyMs != null) Color(0xFF4CAF50) else Color(0xFFF44336),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
                 }
-                // 不指定：走正常 DNS 解析（阿里云解析失败时的退路）
-                Row(
-                    Modifier.fillMaxWidth().selectable(
-                        selected = false,
-                        onClick = { selectNoPin() },
-                    ).padding(top = 12.dp, bottom = 8.dp, start = 8.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = false, onClick = { selectNoPin() })
-                    Text(stringResource(R.string.media_cdn_region_auto), Modifier.padding(start = 8.dp))
-                }
+
+                Text(
+                    stringResource(R.string.media_cdn_scope_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
         },
         confirmButton = {
-            if (fastest != null) {
-                // 最快的一个已自动选中，确认后写进设置（两个媒体 CDN host 共用这个 IP）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 重新测速 / 停止（底部固定区，不随列表滚动）
+                val isTesting = if (tab == MediaCdnTab.ALIYUN) (resolving || aliyunTesting) else builtinTesting
                 TextButton(onClick = {
-                    Preferences.mediaCdnAutoPick = true
-                    Preferences.mediaCdnAutoIp = fastest.ip
-                    Preferences.mediaCdnAutoIpRegion = fastest.region
+                    if (isTesting) {
+                        if (tab == MediaCdnTab.ALIYUN) aliyunJob?.cancel() else builtinJob?.cancel()
+                        if (tab == MediaCdnTab.ALIYUN) { aliyunTesting = false; resolving = false } else builtinTesting = false
+                    } else {
+                        if (tab == MediaCdnTab.ALIYUN) startAliyunResolveAndTest() else startBuiltinTest(force = true)
+                    }
+                }) {
+                    Text(if (isTesting) stringResource(R.string.media_cdn_stop) else stringResource(R.string.media_cdn_retest))
+                }
+                TextButton(onClick = {
+                    autoSelected = true
+                    selectNoPin()
                     onDismiss()
                 }) {
-                    Text(stringResource(R.string.confirm))
+                    Text(stringResource(R.string.media_cdn_region_auto))
                 }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(
+                    onClick = {
+                        val ip = selIp ?: return@TextButton
+                        if (selTab == MediaCdnTab.ALIYUN) {
+                            Preferences.hembedManualIp = ""
+                            Preferences.hembedManualSource = ""
+                            Preferences.hembedManualSelectedAtMs = 0L
+                            Preferences.mediaCdnAutoPick = true
+                            Preferences.mediaCdnAutoIp = ip
+                            Preferences.mediaCdnAutoIpRegion = AliyunDoh.RESOLVE_REGION
+                        } else {
+                            val info = allBuiltin.firstOrNull { it.ip == ip }
+                            Preferences.hembedManualIp = ip
+                            Preferences.hembedManualSource = if (info != null) "builtin" else "manual-fill"
+                            Preferences.hembedManualSelectedAtMs = System.currentTimeMillis()
+                        }
+                        onDismiss()
+                    },
+                    enabled = canConfirm,
+                ) { Text(stringResource(R.string.confirm)) }
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
+        dismissButton = {},
     )
 }
 

@@ -16,9 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 不要等播不了再去设置里看）。
  *
  * 后台跑，不阻塞启动：阿里云 DoH 实时解析 vdownload.hembed.com，
- * 对解析出的 IP 测 HTTPS 首字节，选最快的写进设置——与设置里媒体 CDN
- * 对话框点确认是同一份写入（mediaCdnAutoPick / mediaCdnAutoIp /
- * mediaCdnAutoIpRegion），两个媒体 CDN host 共用这个 IP。
+ * 对解析出的 IP 测纯 TCP 延迟（443 端口连通即算可达），选最快的写进设置
+ * ——与设置里媒体 CDN 对话框点确认是同一份写入（mediaCdnAutoPick /
+ * mediaCdnAutoIp / mediaCdnAutoIpRegion），两个媒体 CDN host 共用这个 IP。
+ * 只管阿里云自动层：用户在内置池页签手动固定的 IP 优先级更高，不会被覆盖。
  *
  * 失败（解析不到、全部节点超时、无网络）时静默保留上次的结果，只记
  * 日志，不弹任何提示。同一进程只跑一次。
