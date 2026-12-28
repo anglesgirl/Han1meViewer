@@ -1375,6 +1375,8 @@ Recommendations are as follows:\n
     <string name="media_cdn_group_hembed">Media nodes (hembed)</string>
     <string name="media_cdn_degraded_note">This site\'s video IP pool is not collected yet; using automatic resolution for now.</string>
     <string name="media_cdn_re_resolve">Re-resolve</string>
+    <string name="media_cdn_region_unknown">Region unknown</string>
+    <string name="media_cdn_collecting_candidates">Resolving candidate IPs…</string>
     <string name="media_cdn_summary_two">Video: %1$s; Images: %2$s</string>
     <string name="media_cdn_summary_auto_only">Auto: %1$s</string>
     <string name="media_cdn_quick_title">Choose a faster media node</string>

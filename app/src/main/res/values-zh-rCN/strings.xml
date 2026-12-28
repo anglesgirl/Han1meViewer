@@ -1356,6 +1356,8 @@
     <string name="media_cdn_group_hembed">媒体节点（hembed）</string>
     <string name="media_cdn_degraded_note">该站视频 IP 池尚未收集完成，暂用自动解析。</string>
     <string name="media_cdn_re_resolve">重新解析</string>
+    <string name="media_cdn_region_unknown">地域未知</string>
+    <string name="media_cdn_collecting_candidates">正在解析候选 IP…</string>
     <string name="media_cdn_summary_two">视频：%1$s；图片：%2$s</string>
     <string name="media_cdn_summary_auto_only">自动：%1$s</string>
     <string name="media_cdn_quick_title">选择更快的媒体节点</string>
