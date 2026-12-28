@@ -22,6 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import androidx.core.content.ContextCompat
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -36,6 +39,7 @@ import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.network.ech.LocalLoginProxy
 import com.yenaly.han1meviewer.logic.network.ech.HyWebViewHelper
+import com.yenaly.han1meviewer.logic.network.ech.GoogleConnectProxy
 import com.yenaly.han1meviewer.logic.network.ech.GoogleEgressPool
 import com.yenaly.han1meviewer.logic.network.ech.DiagLog
 import com.yenaly.han1meviewer.logic.session.login
@@ -124,6 +128,17 @@ class LoginActivity : BaseActivity() {
 
     /** 登录页本地转发代理（co3 main 架构）：生命周期跟本 Activity。 */
     private var loginProxy: LocalLoginProxy? = null
+
+    /** 透明代理模式（CONNECT 小代理主路径）：true 时 Google 导航走真实域名经本机代理。 */
+    @Volatile
+    private var transparentMode: Boolean = false
+
+    /** 本机 CONNECT 小代理（透明模式），生命周期跟本 Activity。 */
+    private var connectProxy: GoogleConnectProxy? = null
+
+    /** 透明模式下见过 Google 回调导航（成功判定 armed，替代 authPostSeen）。 */
+    @Volatile
+    private var googleAuthSeen: Boolean = false
 
     /** 成功判定只生效一次，防轮询/多触发源重复 login+finish。 */
     private var loginSuccessHandled = false
@@ -222,14 +237,53 @@ class LoginActivity : BaseActivity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    // Google OAuth（accounts.google.com）：大陆直连被重置
-                    // （net::ERR_CONNECTION_RESET，真机截图）。首选 App 内通道：
+                    val target = request.url?.toString().orEmpty()
+                    if (target.isBlank()) return false
+                    if (transparentMode) {
+                        val proxy = loginProxy
+                        // 残留本地 Google 前缀 URL（缓存页等）还原真实域名走 CONNECT
+                        if (proxy != null && target.startsWith(proxy.baseUrl)) {
+                            val real = realGoogleUrlFromLocal(target)
+                            if (real != null) {
+                                lastGoogleOAuthUrl = real
+                                view.loadUrl(real)
+                                return true
+                            }
+                        }
+                        if (isGoogleAuthUrl(target)) {
+                            // 真实 Google 域名放行：Chromium 经 ProxyController
+                            // 把 CONNECT 交给本机小代理按 host 拨池 IP 透传 TLS。
+                            lastGoogleOAuthUrl = target
+                            DiagLog.log(
+                                "glogin",
+                                "transparent: google nav host=${googleRealHostOf(target)} " +
+                                    "step=${googleStepOf(target)}",
+                            )
+                            return false
+                        }
+                        if (isSiteGoogleCallbackUrl(target) && proxy != null && proxy.port != 0) {
+                            // Google 回调落真实站点域名：直连该导航可能失败，
+                            // 改走本地转发（只搬 path 与 query，日志不记 query）
+                            // 让站点 cookie 落 127 域并被成功判定捕获。
+                            googleAuthSeen = true
+                            val localUrl = localCallbackUrl(target, proxy)
+                            DiagLog.log(
+                                "glogin",
+                                "transparent: google callback mapped to local " +
+                                    "path=${runCatching { Uri.parse(target).path }.getOrNull()}",
+                            )
+                            view.loadUrl(localUrl)
+                            return true
+                        }
+                        return false
+                    }
+                    // 回退链路（127 改写）：Google OAuth（accounts.google.com）
+                    // 大陆直连被重置（net::ERR_CONNECTION_RESET，真机截图）。
                     // 改写到本地转发前缀，经 LocalLoginProxy -> EchDns 强制解析
                     // 到国内出口候选 IP（GoogleEgressPool），登录在 WebView 内
                     // 完成、站点回调 cookie 由既有成功判定捕获，无需回跳。
                     // 仅主框架导航触发本回调；子资源走注入改写/代理正文不改写。
-                    val target = request.url?.toString().orEmpty()
-                    if (target.isNotBlank() && isGoogleAuthUrl(target)) {
+                    if (isGoogleAuthUrl(target)) {
                         lastGoogleOAuthUrl = target
                         val proxy = loginProxy
                         if (proxy != null && proxy.port != 0) {
@@ -304,6 +358,11 @@ class LoginActivity : BaseActivity() {
                     val method = request.method?.uppercase() ?: return null
                     val host = request.url?.host?.lowercase() ?: return null
                     if (!GoogleEgressPool.isGoogleHost(host)) return null
+                    // 透明代理主路径：Google 族请求放行原生发出，经
+                    // ProxyController 交给本机 CONNECT 小代理按 host 拨池
+                    // IP 透传 TLS（不做 MITM、不改写 URL）。拦截层若代发会
+                    // 绕过代理或拿不到 POST body，故直接放行。
+                    if (transparentMode) return null
                     // POST 子资源（batchexecute/browserinfo/cspreport/play beacon 等）：
                     // shouldInterceptRequest 拿不到 body，无法在进程内代发；
                     // 若放行 null，WebView 会以真实 https://<google host> 原生直连
@@ -405,6 +464,34 @@ class LoginActivity : BaseActivity() {
         }
     }
 
+    /** 透明模式：本地 Google 前缀 URL 还原为真实 https URL（残留页兜底）。 */
+    private fun realGoogleUrlFromLocal(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        val path = uri.path.orEmpty()
+        val host = GoogleEgressPool.googleHostFromLocalPath(path) ?: return null
+        val prefix = "${GoogleEgressPool.GOOGLE_ROUTE_PREFIX}/$host"
+        val rest = path.removePrefix(prefix).ifEmpty { "/" }
+        val query = uri.query?.let { "?$it" } ?: ""
+        return "https://$host$rest$query"
+    }
+
+    /** 是否站点 Google 回调导航（真实站点域名 + 回调路径）。 */
+    private fun isSiteGoogleCallbackUrl(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        val bare = host.removePrefix("www.")
+        if (bare !in HANIME_HOSTNAME) return false
+        return uri.path.orEmpty().contains("/auth/google/callback", ignoreCase = true)
+    }
+
+    /** 回调真实 URL -> 本地转发 URL（path 与 query 原样搬运，绝不记日志）。 */
+    private fun localCallbackUrl(url: String, proxy: LocalLoginProxy): String {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return "${proxy.baseUrl}/"
+        val path = uri.path?.ifEmpty { "/" } ?: "/"
+        val query = uri.query?.let { "?$it" } ?: ""
+        return "${proxy.baseUrl}$path$query"
+    }
+
     /**
      * 用系统浏览器打开 URL（ACTION_VIEW）。外部浏览器走系统 VPN/代理/
      * Private DNS，是无 VPN 时 App 内直连被重置场景的正道；本 App 清单中
@@ -474,9 +561,75 @@ class LoginActivity : BaseActivity() {
             scheduleLoginSuccessCheck(expectedPairs = pairs, reason = "proxy-302")
         }
         loginProxy = proxy
-        // loginProxy 已赋值上方 registerDocStartAndLoad 内统一设置；这里
-        // 走文档开始注册入口（导航前注册才生效），不再直接 loadUrl。
-        registerDocStartAndLoad(view, proxy)
+        // 主路径：透明 CONNECT 代理（真实 Google 域名 + 本机小代理拨池 IP）。
+        // feature 不支持或小代理起不来才回退 127 改写链路（文档开始注册入口）。
+        if (!tryStartTransparentProxy(view, proxy)) {
+            registerDocStartAndLoad(view, proxy)
+        }
+    }
+
+    /**
+     * 透明代理主路径：起本机 CONNECT 小代理 + ProxyController 覆盖。
+     * 仅 Google 后缀族经反向 bypass 走代理（CONNECT 交小代理按 host 拨
+     * 62 池 IP 透传 TLS），其余直连（站点与 hCaptcha 仍走 127 链路）。
+     * feature 不支持、小代理起不来或配置非法时返回 false 由 127 链路兜底。
+     * setProxyOverride 的 listener 回调后才加载页面（官方要求），并设
+     * 3 秒超时兜底防 listener 不回调时白屏。
+     */
+    private fun tryStartTransparentProxy(view: WebView, proxy: LocalLoginProxy): Boolean {
+        val overrideSupported = runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
+        }.getOrDefault(false)
+        val reverseSupported = runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS)
+        }.getOrDefault(false)
+        DiagLog.log(
+            "glogin",
+            "transparent proxy: supported=$overrideSupported reverse=$reverseSupported",
+        )
+        if (!overrideSupported || !reverseSupported) return false
+        val cp = GoogleConnectProxy()
+        if (!cp.start()) {
+            DiagLog.log("glogin", "transparent proxy: connect proxy start failed, fallback 127")
+            return false
+        }
+        connectProxy = cp
+        proxy.googleTransparent = true
+        val builder = ProxyConfig.Builder()
+            .addProxyRule("127.0.0.1:${cp.port}")
+        for (suffix in GoogleEgressPool.GOOGLE_HOST_SUFFIXES) {
+            builder.addBypassRule("*$suffix")
+            builder.addBypassRule(suffix)
+        }
+        builder.setReverseBypassEnabled(true)
+        val loaded = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun loadOnce() {
+            if (!loaded.compareAndSet(false, true)) return
+            if (isDestroyed || isFinishing) return
+            transparentMode = true
+            DiagLog.log("glogin", "transparent proxy: override applied, loading local login")
+            view.loadUrl("${proxy.baseUrl}/login")
+        }
+        return try {
+            ProxyController.getInstance().setProxyOverride(
+                builder.build(),
+                ContextCompat.getMainExecutor(this),
+            ) { loadOnce() }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                { loadOnce() },
+                3_000L,
+            )
+            true
+        } catch (e: Exception) {
+            DiagLog.log(
+                "glogin",
+                "transparent proxy: setProxyOverride failed ${e.javaClass.simpleName}, fallback 127",
+            )
+            proxy.googleTransparent = false
+            cp.stop()
+            connectProxy = null
+            false
+        }
     }
 
     /** 刷新：代理还在就重载本地登录页，不在就重新起代理。 */
@@ -772,7 +925,7 @@ $hcaptchaReplacements
     private fun checkLoginSuccess(url: String) {
         if (isDestroyed || isFinishing || loginSuccessHandled) return
         val proxy = loginProxy ?: return
-        if (!proxy.authPostSeen) return
+        if (!proxy.authPostSeen && !googleAuthSeen) return
         val path = runCatching { android.net.Uri.parse(url).path }.getOrNull().orEmpty()
         if (path.contains("/login", ignoreCase = true)) return
         if (path.contains("/register", ignoreCase = true)) return
@@ -795,7 +948,7 @@ $hcaptchaReplacements
         lifecycleScope.launch {
             if (isDestroyed || isFinishing || loginSuccessHandled) return@launch
             val proxy = loginProxy ?: return@launch
-            if (!proxy.authPostSeen) return@launch
+            if (!proxy.authPostSeen && !googleAuthSeen) return@launch
             loginCheckJob?.cancel()
             Log.i(TAG, "login check scheduled: reason=$reason expected=${expectedPairs.size}")
             loginCheckJob = launch {
@@ -850,6 +1003,17 @@ $hcaptchaReplacements
         refreshHideJob?.cancel()
         loginCheckJob?.cancel()
         loginProxy?.onAuthSuccessRedirect = null
+        // 透明代理是进程级覆盖：不清会继续影响 App 内其他 WebView
+        if (transparentMode) {
+            runCatching {
+                ProxyController.getInstance().clearProxyOverride(
+                    ContextCompat.getMainExecutor(this),
+                ) {}
+            }
+            transparentMode = false
+        }
+        connectProxy?.stop()
+        connectProxy = null
         loginProxy?.stop()
         loginProxy = null
         super.onDestroy()

@@ -143,6 +143,14 @@ class LocalLoginProxy(private val targetHost: String) {
         private set
 
     /**
+     * 透明代理模式开关（LoginActivity 设置）：true 时不再把 Google URL
+     * 改写到本地前缀路径，真实域名经本机 CONNECT 小代理出网；
+     * 站点镜像与 hCaptcha 的本地改写不变。
+     */
+    @Volatile
+    var googleTransparent: Boolean = false
+
+    /**
      * 认证成功重定向回调（代理侧捕获）：POST /login 或 /register 的响应是
      * 3xx 且 Location 离开认证页时触发，参数为该响应 Set-Cookie 的
      * name=value 对。仅作判定触发信号 + cookie 落盘的比对标记，最终保存的
@@ -564,7 +572,7 @@ class LocalLoginProxy(private val targetHost: String) {
         }
         // Google 登录域整族改到本地前缀路径（经本代理强制解析到国内出口
         // 候选 IP）：按后缀匹配而非枚举具体域名，后续步骤的新子域自动覆盖。
-        result = rewriteGoogleUrls(result)
+        if (!googleTransparent) result = rewriteGoogleUrls(result)
         // 给 api.js 注入官方自定义 host 参数：iframe 资源/图片/API/报告/
         // PST 全部指向本地前缀，iframe 内部不再直连任何 hCaptcha 域名。
         // 已带 assethost 的 URL 不重复注入。
