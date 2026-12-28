@@ -12,6 +12,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
@@ -147,6 +149,18 @@ class LoginActivity : BaseActivity() {
             // 不因 mixed-content 被拦；站点自身 https 导航不受影响。
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
+            // console 探针桥：注入脚本每次 fetch/XHR 调用经 console.log
+            // 回传计数与目标类别（仅类别，不含 URL 值），落 DiagLog 供
+            // 真机日志定位点击后请求是否发出、发往哪一类路径。
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
+                    val text = message?.message().orEmpty()
+                    if (text.startsWith("[hyprobe]")) {
+                        DiagLog.log("glogin", "probe $text")
+                    }
+                    return super.onConsoleMessage(message)
+                }
+            }
             // co3 main 架构：入口改写，WebView 只访问 http://127.0.0.1:<port>/login，
             // 本地转发服务还原 Host/SNI/Origin/Referer 后经 ECH 转发到真实镜像。
             // 不做表单劫持/代发：表单浏览器原生
@@ -193,7 +207,7 @@ class LoginActivity : BaseActivity() {
                         // 在页面脚本跑完后仍存活（hits 为改写命中计数）。脱敏：仅记标志与计数。
                         try {
                             view.evaluateJavascript(
-                                "(function(){return (window.__hyLocalRewrite?1:0)+':'+(window.__hyRewriteHits||0);})()",
+                                "(function(){return (window.__hyLocalRewrite?1:0)+':hits='+(window.__hyRewriteHits||0)+',fetch='+(window.__hyFetchCalls||0)+',xhr='+(window.__hyXhrCalls||0)+',lastFetch='+(window.__hyLastFetchKind||'')+',lastXhr='+(window.__hyLastXhrKind||'');})()",
                             ) { probe ->
                                 DiagLog.log("glogin", "rewrite probe finished url=${googleRealHostOf(url) ?: "local"} probe=$probe")
                             }
@@ -548,6 +562,22 @@ class LoginActivity : BaseActivity() {
                   if (window.__hyLocalRewrite) return;
                   window.__hyLocalRewrite = 1;
                   window.__hyRewriteHits = 0;
+                  window.__hyFetchCalls = 0;
+                  window.__hyXhrCalls = 0;
+                  window.__hyLastFetchKind = '';
+                  window.__hyLastXhrKind = '';
+                  function hyKind(u){
+                    var s = ('' + u);
+                    if (s.indexOf('batchexecute') >= 0) return 'batchexecute';
+                    if (s.indexOf('/v3/signin/') >= 0) return 'signin';
+                    if (s.indexOf('__google__') >= 0) return 'google-local';
+                    if (s.indexOf('google.com') >= 0 || s.indexOf('googleapis.com') >= 0) return 'google-abs';
+                    if (s.indexOf('127.0.0.1') >= 0) return 'local-127';
+                    return 'other';
+                  }
+                  function hyProbe(tag){
+                    try { console.log('[hyprobe] ' + tag + ' fetch=' + window.__hyFetchCalls + ' xhr=' + window.__hyXhrCalls + ' hits=' + window.__hyRewriteHits + ' lastFetch=' + window.__hyLastFetchKind + ' lastXhr=' + window.__hyLastXhrKind); } catch(e) {}
+                  }
                   var base = '${proxy.baseUrl}';
                   var cbase = '${proxy.hcaptchaBaseUrl}';
                   var googleSuffixes = ['.google.com', '.googleapis.com',
@@ -568,7 +598,23 @@ class LoginActivity : BaseActivity() {
                   }
                   function rewriteGoogle(u){
                     if (typeof u !== 'string') return u;
-                    if (u.indexOf('127.0.0.1') >= 0) return u;
+                    // f67 真机日志断点：页面脚本先把相对 /v3/signin/ 解析成
+                    // 绝对 127.0.0.1 URL（new URL/Request 的常见做法）再
+                    // fetch/XHR 时，含 127.0.0.1 直接放行会漏掉这类请求，
+                    // 请求落本地代理根路径（站点镜像）而非 /__google__/ 路由。
+                    // 故在 Google 本地页上，把 127 本地的 /v3/signin/ 绝对
+                    // URL 也补真实 host 前缀；已带 /__google__/ 的不重复处理。
+                    if (u.indexOf('127.0.0.1') >= 0) {
+                      var ph0 = pageGoogleHost();
+                      if (ph0 && u.indexOf('/__google__/') < 0) {
+                        var lm = u.match(/^https?:\/\/127\.0\.0\.1(?::\d+)?(\/v3\/signin\/.*)$/i);
+                        if (lm) {
+                          window.__hyRewriteHits++;
+                          return base + '/__google__/' + ph0 + lm[1];
+                        }
+                      }
+                      return u;
+                    }
                     var out = u.replace(/(?:https?:)?\/\/([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/gi,
                       function(m, host){
                         var h = host.toLowerCase();
@@ -601,7 +647,14 @@ $hcaptchaReplacements
                     var nf = window.fetch;
                     if (nf) window.fetch = function(input, init){
                       try {
-                        if (input && typeof input === 'object' && input.url) {
+                        window.__hyFetchCalls++;
+                        var rawUrl = (input && typeof input === 'object' && input.url) ? input.url : ('' + input);
+                        window.__hyLastFetchKind = hyKind(rawUrl);
+                        hyProbe('fetch');
+                        if (input && typeof input === 'object' && input.href && !input.url) {
+                          var hu = rewrite('' + input.href);
+                          if (hu !== ('' + input.href)) return nf(hu, init);
+                        } else if (input && typeof input === 'object' && input.url) {
                           var nu = rewrite(input.url);
                           if (nu !== input.url) {
                             if (init) return nf(nu, init);
@@ -618,6 +671,11 @@ $hcaptchaReplacements
                   try {
                     var origOpen = window.XMLHttpRequest.prototype.open;
                     window.XMLHttpRequest.prototype.open = function(m, u, a){
+                      try {
+                        window.__hyXhrCalls++;
+                        window.__hyLastXhrKind = hyKind(u) + ':' + ('' + m).toUpperCase();
+                        hyProbe('xhr-open');
+                      } catch(e) {}
                       var nu = rewrite(u);
                       if (arguments.length > 3) {
                         return origOpen.call(this, m, nu, a, arguments[3], arguments[4]);
@@ -667,10 +725,27 @@ $hcaptchaReplacements
         var failReason = "unsupported"
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(
-                    view, script, setOf("*://127.0.0.1/*", "*://127.0.0.2/*"),
+                // f67 真机日志：带端口的 127 pattern 被 androidx.webkit 以
+                // IllegalArgumentException 拒绝（host 含端口不合法）。改为
+                // 逐个尝试候选 pattern，任一成功即停，全部失败记最后一个原因；
+                // 兜底通配 pattern 让文档开始注入至少在支持的设备上生效。
+                val candidates = listOf(
+                    "*://127.0.0.1/*",
+                    "*://127.0.0.2/*",
+                    "*://*/*",
                 )
-                registered = true
+                var lastError = "none"
+                for (pattern in candidates) {
+                    try {
+                        WebViewCompat.addDocumentStartJavaScript(view, script, setOf(pattern))
+                        registered = true
+                        failReason = "ok:$pattern"
+                        break
+                    } catch (e: Exception) {
+                        lastError = e.javaClass.simpleName + "@" + pattern
+                    }
+                }
+                if (!registered) failReason = lastError
             }
         } catch (e: Exception) {
             failReason = e.javaClass.simpleName
