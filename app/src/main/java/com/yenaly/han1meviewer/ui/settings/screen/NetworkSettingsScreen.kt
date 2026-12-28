@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -495,14 +494,16 @@ private fun MediaCdnRegionDialog(
 
     // ---- 阿里云页签状态 ----
     var resolvedIps by remember { mutableStateOf<List<String>>(emptyList()) }
-    val aliyunResults = remember { mutableStateListOf<CdnSpeedResult>() }
+    // 不可变快照整体替换，禁止原地增删改：进度回调在 IO 线程触发，
+    // 若直接改 mutableStateListOf 会与组合/筛选迭代并发修改而抛 CME。
+    var aliyunResults by remember { mutableStateOf<List<CdnSpeedResult>>(emptyList()) }
     var resolving by remember { mutableStateOf(false) }
     var resolveFailed by remember { mutableStateOf<String?>(null) }
     var aliyunTesting by remember { mutableStateOf(false) }
     var aliyunJob by remember { mutableStateOf<Job?>(null) }
 
     // ---- 内置池页签状态 ----
-    val builtinResults = remember { mutableStateListOf<CdnSpeedResult>() }
+    var builtinResults by remember { mutableStateOf<List<CdnSpeedResult>>(emptyList()) }
     var builtinTesting by remember { mutableStateOf(false) }
     var builtinJob by remember { mutableStateOf<Job?>(null) }
     var builtinDone by remember { mutableIntStateOf(0) }
@@ -518,20 +519,41 @@ private fun MediaCdnRegionDialog(
     val allBuiltin: List<BuiltinHembedIp> = remember(extraCandidates) {
         (HembedBuiltinPool.IPS + extraCandidates).distinctBy { it.ip }
     }
-    val resultByIp: Map<String, CdnSpeedResult> = remember(builtinResults.toList()) {
+    // builtinResults 已是不可变快照，组合内直接按快照建索引，不再复制 mutable 列表。
+    val resultByIp: Map<String, CdnSpeedResult> = remember(builtinResults) {
         builtinResults.associateBy { it.ip }
     }
     val fastestBuiltin = remember(builtinResults) { CdnSpeedTester.fastest(builtinResults) }
     val fastestAliyun = remember(aliyunResults) { CdnSpeedTester.fastest(aliyunResults) }
 
+    // 用不可变方式并入一条结果：先在当前快照副本上改，再整体替换 state。
+    // 回调本身已由 CdnSpeedTester 切回调用方协程（Main），这里只做快照替换。
+    fun upsertAliyun(r: CdnSpeedResult) {
+        val next = aliyunResults.toMutableList()
+        val idx = next.indexOfFirst { it.ip == r.ip }
+        if (idx >= 0) next[idx] = r else next.add(r)
+        aliyunResults = next
+    }
+
+    fun upsertBuiltin(r: CdnSpeedResult) {
+        val next = builtinResults.toMutableList()
+        val idx = next.indexOfFirst { it.ip == r.ip }
+        if (idx >= 0) next[idx] = r else next.add(r)
+        builtinResults = next
+        builtinDone = next.size
+    }
+
     fun builtinSorted(): List<BuiltinHembedIp> {
-        val sorted = allBuiltin.sortedWith(
-            compareBy<BuiltinHembedIp> { resultByIp[it.ip]?.latencyMs == null && resultByIp.containsKey(it.ip) }
-                .thenBy { resultByIp[it.ip]?.latencyMs ?: Long.MAX_VALUE }
+        // 在快照副本上排序/筛选，组合迭代的列表不原地改。
+        val snapshotResults = builtinResults
+        val snapshotMap = snapshotResults.associateBy { it.ip }
+        val sorted = allBuiltin.toList().sortedWith(
+            compareBy<BuiltinHembedIp> { snapshotMap[it.ip]?.latencyMs == null && snapshotMap.containsKey(it.ip) }
+                .thenBy { snapshotMap[it.ip]?.latencyMs ?: Long.MAX_VALUE }
                 .thenBy { it.ip }
         )
         return sorted.filter { item ->
-            val r = resultByIp[item.ip]
+            val r = snapshotMap[item.ip]
             val passFilter = when (builtinFilter) {
                 BuiltinFilter.ALL -> true
                 BuiltinFilter.REACHABLE -> r?.latencyMs != null
@@ -548,7 +570,7 @@ private fun MediaCdnRegionDialog(
         resolving = true
         resolveFailed = null
         resolvedIps = emptyList()
-        aliyunResults.clear()
+        aliyunResults = emptyList()
         selectedAliyun = null
         aliyunJob = scope.launch {
             val ips = runCatching {
@@ -569,8 +591,7 @@ private fun MediaCdnRegionDialog(
             val sorted = CdnSpeedTester.testPairs(
                 pairs = ips.map { AliyunDoh.RESOLVE_REGION to it },
                 onResult = { r ->
-                    val idx = aliyunResults.indexOfFirst { it.ip == r.ip }
-                    if (idx >= 0) aliyunResults[idx] = r else aliyunResults.add(r)
+                    upsertAliyun(r)
                     CdnSpeedTester.fastest(aliyunResults)?.let { f ->
                         if (selectedAliyun == null) selectedAliyun = f.ip
                     }
@@ -589,25 +610,22 @@ private fun MediaCdnRegionDialog(
             System.currentTimeMillis() - BuiltinProbeCache.testedAtMs < BuiltinProbeCache.TTL_MS &&
             BuiltinProbeCache.netSignature == signature
         if (!force && cacheFresh && cached != null) {
-            builtinResults.clear()
-            builtinResults.addAll(cached.map { (ip, ms) ->
+            builtinResults = cached.map { (ip, ms) ->
                 val info = allBuiltin.firstOrNull { it.ip == ip }
                 CdnSpeedResult(info?.regionZh ?: "地域未知", ip, ms)
-            })
+            }
             builtinDone = builtinResults.size
             fastestBuiltin?.let { selectedBuiltin = it.ip }
             return
         }
-        builtinResults.clear()
+        builtinResults = emptyList()
         builtinDone = 0
         builtinTesting = true
         builtinJob = scope.launch {
             val sorted = CdnSpeedTester.testPairs(
                 pairs = allBuiltin.map { it.regionZh to it.ip },
                 onResult = { r ->
-                    val idx = builtinResults.indexOfFirst { it.ip == r.ip }
-                    if (idx >= 0) builtinResults[idx] = r else builtinResults.add(r)
-                    builtinDone = builtinResults.size
+                    upsertBuiltin(r)
                 },
             )
             builtinTesting = false
@@ -638,10 +656,8 @@ private fun MediaCdnRegionDialog(
                 // 追加的新 IP 立刻 TCP 测并并入结果
                 val sortedNew = CdnSpeedTester.testPairs(pairs = fresh.map { it.regionZh to it.ip })
                 sortedNew.forEach { r ->
-                    val idx = builtinResults.indexOfFirst { it.ip == r.ip }
-                    if (idx >= 0) builtinResults[idx] = r else builtinResults.add(r)
+                    upsertBuiltin(r)
                 }
-                builtinDone = builtinResults.size
             }
             refreshingPool = false
         }

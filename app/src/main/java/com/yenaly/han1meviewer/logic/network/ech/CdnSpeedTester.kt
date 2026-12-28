@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -31,8 +33,11 @@ data class CdnSpeedResult(
  * 随之消失。代价是 TCP 通不保证 TLS 不被 SNI 阻断，播不了时换一个 IP 即可。
  *
  * 有限并发（默认 14）+ 单 IP 超时约 2 秒，247 个 IP 全测完通常几秒到十几秒；
- * [onResult] 每测完一个回调一次供界面刷新进度；协程取消即停（正在 connect 的
- * socket 最多再等一个超时时间）。
+ * [onResult] 每测完一个回调一次供界面刷新进度。注意：TCP 探测在 IO 线程池跑，
+ * 但进度回调统一切回调用方协程上下文（弹窗侧为 Main）再执行，禁止在 IO 线程
+ * 直接改 Compose 状态/正被组合迭代的集合，否则主线程组合迭代时会抛
+ * ConcurrentModificationException。协程取消即停（正在 connect 的 socket
+ * 最多再等一个超时时间）。
  */
 object CdnSpeedTester {
 
@@ -66,12 +71,17 @@ object CdnSpeedTester {
         onResult: ((CdnSpeedResult) -> Unit)? = null,
     ): List<CdnSpeedResult> = coroutineScope {
         if (pairs.isEmpty()) return@coroutineScope emptyList()
+        val callerContext = currentCoroutineContext()
         val semaphore = Semaphore(concurrency.coerceAtLeast(1))
         val deferred = pairs.map { (region, ip) ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
                     val result = CdnSpeedResult(region, ip, testTcpPing(ip, timeoutMs))
-                    onResult?.invoke(result)
+                    // 进度回调切回调用方上下文串行执行：IO 线程只算结果，
+                    // 不碰 UI 状态，避免与主线程组合迭代并发修改。
+                    if (onResult != null) {
+                        withContext(callerContext) { onResult(result) }
+                    }
                     result
                 }
             }
