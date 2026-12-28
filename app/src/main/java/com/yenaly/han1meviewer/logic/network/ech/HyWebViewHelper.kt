@@ -146,6 +146,20 @@ object HyWebViewHelper {
         // 只处理 HTTPS（HTTP 无需 ECH，也不走 DoH，直接放行）
         if (!url.startsWith("https://", ignoreCase = true)) return null
 
+        // Google 登录域：不走 ECH，直接走 DoH 直连客户端——EchDns 对这些域名
+        // 返回 GoogleEgressPool 候选 IP 在前、正常解析兜底在后（见 forward
+        // 与 EchDoh.resolve），SNI/证书按原域名。供登录页子资源拦截复用，
+        // 避免登录后续子域（clients6/googleusercontent 等）走 ECH 失败路径。
+        if (GoogleEgressPool.isGoogleHost(host)) {
+            Log.d(TAG, "intercept google host via domestic egress pool: $method host=$host")
+            return try {
+                doGetDirect(url, request)?.let { toWebResourceResponse(url, it) }
+            } catch (e: Exception) {
+                Log.e(TAG, "intercept google direct failed for host=$host (${e.javaClass.simpleName})")
+                networkFailureResponse(e)
+            }
+        }
+
         // 非 GET 方法（HEAD/PUT/DELETE 等）：仅非 required host 走 verified directClient（DoH）。
         if (method != "GET") {
             if (ConscryptEch.isEchRequired(host)) {

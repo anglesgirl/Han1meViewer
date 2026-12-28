@@ -90,23 +90,45 @@ object GoogleEgressPool {
     val IPS: List<String> = ENTRIES.map { it.ip }
 
     /**
-     * 需要强制解析的 Google 域名：OAuth 登录入口与令牌/静态子域。
-     * accounts.google.com 是登录页与授权跳转；oauth2.googleapis.com 是
-     * 令牌端点（站点后端交换 code 时用，本 App 只作兜底覆盖）；其余为
-     * 登录页实际加载的静态资源域名。均为精确域名匹配，不含泛子域，
-     * 避免误伤其他 Google 服务。
+     * Google 登录流程域名后缀（统一强制解析）：真机第一版只认 8 个精确域名，
+     * 邮箱页能打开、点「下一步」后卡住——后续密码页/校验/重验证码会请求
+     * clients6.google.com、ogads-pa.clients6.google.com、www.google.com、
+     * *.googleusercontent.com 等未列入集合的子域，WebView 原生直连即被重置。
+     * 改为后缀匹配整族覆盖（登录链路内出现的 Google 域名全走国内出口候选 IP，
+     * SNI/证书仍按原域名），避免再逐个漏子域。
+     *
+     * 注意与站点/媒体域隔离：hanme/javchu 主域名与 hembed 媒体域不在这些
+     * 后缀内，永不误吞。
      */
-    val GOOGLE_HOSTS: Set<String> = setOf(
-        "accounts.google.com",
-        "oauth2.googleapis.com",
-        "www.googleapis.com",
-        "apis.google.com",
-        "fonts.googleapis.com",
-        "fonts.gstatic.com",
-        "www.gstatic.com",
-        "ssl.gstatic.com",
+    val GOOGLE_HOST_SUFFIXES: List<String> = listOf(
+        "google.com",
+        "googleapis.com",
+        "gstatic.com",
+        "googleusercontent.com",
+        "googlevideo.com",
     )
 
-    fun isGoogleHost(host: String): Boolean =
-        host.trim().trimEnd('.').lowercase(java.util.Locale.ROOT) in GOOGLE_HOSTS
+    /** 后缀匹配：host 等于后缀或以 `.后缀` 结尾即命中（精确域名集合的超集）。 */
+    fun isGoogleHost(host: String): Boolean {
+        val normalized = host.trim().trimEnd('.').lowercase(java.util.Locale.ROOT)
+        if (normalized.isEmpty()) return false
+        return GOOGLE_HOST_SUFFIXES.any { suffix ->
+            normalized == suffix || normalized.endsWith(".$suffix")
+        }
+    }
+
+    /**
+     * 本地转发路由前缀：按后缀族而非具体域名编路（`/go/<host>/...`），
+     * 新子域无需枚举即可进本地转发；[LocalLoginProxy] 据此前缀还原真实 host。
+     */
+    const val GOOGLE_ROUTE_PREFIX = "/__google__"
+
+    /** 是否本地转发里的 Google 前缀路径（路径首段为真实 Google host）。 */
+    fun googleHostFromLocalPath(pathOnly: String): String? {
+        val trimmed = pathOnly.trimStart('/')
+        val parts = trimmed.split('/', limit = 3)
+        if (parts.size < 2 || parts[0] != GOOGLE_ROUTE_PREFIX.trimStart('/')) return null
+        val host = parts[1].trim().lowercase(java.util.Locale.ROOT)
+        return host.takeIf { isGoogleHost(it) }
+    }
 }

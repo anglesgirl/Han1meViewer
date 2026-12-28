@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -30,6 +31,8 @@ import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.network.ech.LocalLoginProxy
+import com.yenaly.han1meviewer.logic.network.ech.HyWebViewHelper
+import com.yenaly.han1meviewer.logic.network.ech.GoogleEgressPool
 import com.yenaly.han1meviewer.logic.session.login
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginDialog
 import com.yenaly.han1meviewer.ui.account.screen.login.LoginScreen
@@ -136,12 +139,15 @@ class LoginActivity : BaseActivity() {
 
             // co3 main 架构：入口改写，WebView 只访问 http://127.0.0.1:<port>/login，
             // 本地转发服务还原 Host/SNI/Origin/Referer 后经 ECH 转发到真实镜像。
-            // 不做 shouldInterceptRequest 拦截、不做表单劫持/代发：表单浏览器原生
+            // 不做表单劫持/代发：表单浏览器原生
             // POST 到本地（body 完整），验证码与提交同出口。hCaptcha 全链路
             // （脚本/iframe/API）也经本地转发走 ECH，独立 127.0.0.2 origin
             // 隔离 cookie（见 LocalLoginProxy.HCAPTCHA_ROUTES）。静态 HTML
             // 绝对地址由转发服务改写，运行时 fetch/XHR/location 由
             // injectLocalRewrite 注入改写。Cookie 落 127 域，成功后取出来存。
+            // 例外：Google 登录子资源（正文不改写）的 GET/HEAD 经
+            // shouldInterceptRequest 委托 HyWebViewHelper 走候选 IP，
+            // 见 WebViewClient.shouldInterceptRequest 说明。
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -232,15 +238,46 @@ class LoginActivity : BaseActivity() {
                         }
                     }
                 }
+
+                /**
+                 * 子资源拦截（本轮扩全）：Google 登录页正文不改写（CSP），其
+                 * JS/CSS/图片/XHR/fetch 指向未枚举子域（clients6、
+                 * googleusercontent、www.google.com 的 recaptcha 等）时若放行，
+                 * WebView 原生直连必被网络层重置，表现为「邮箱页能打开、
+                 * 点下一步后卡住」。这里仅对 Google 后缀族的 GET/HEAD 子资源
+                 * 委托 [HyWebViewHelper.intercept]：其内部对 Google 域跳过 ECH
+                 * 直走 DoH，而 EchDoh 对 Google 域强制候选 IP 在前（SNI/证书
+                 * 原域名），失败回退正常 DoH。POST（表单/校验提交）放行 null：
+                 * Google 页内表单为相对路径落在本地 URL 上天然走代理，fetch/XHR
+                 * 的 POST 经 injectLocalRewrite 改写进本地。非 Google 请求一律
+                 * 返回 null，不干扰站点/hCaptcha 本地链路。
+                 */
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val method = request.method?.uppercase() ?: return null
+                    if (method != "GET" && method != "HEAD") return null
+                    val host = request.url?.host?.lowercase() ?: return null
+                    if (!GoogleEgressPool.isGoogleHost(host)) return null
+                    return runCatching { HyWebViewHelper.intercept(request) }
+                        .getOrNull()
+                }
             }
             startProxyAndLoad(this)
         }
     }
 
-    /** 是否 Google 登录授权域名（OAuth 入口 accounts.google.com）。 */
+    /**
+     * 是否 Google 登录域（任意登录流程子域）：按 [GoogleEgressPool] 后缀族
+     * 判定（accounts/clients6/ogads-pa/play/myaccount/consent.google.com、
+     * *.googleapis.com、*.gstatic.com、*.googleusercontent.com 等），
+     * 不再只认 accounts.google.com 精确主机——点「下一步」后的密码页/
+     * 校验请求走其他子域时同样进本地转发。
+     */
     private fun isGoogleAuthUrl(url: String): Boolean {
         val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
-        return host == "accounts.google.com"
+        return host != null && GoogleEgressPool.isGoogleHost(host)
     }
 
     /**
@@ -386,10 +423,6 @@ class LoginActivity : BaseActivity() {
             .joinToString("\n") { (host, prefix) ->
                 "                      .replace('https://$host', cbase + '$prefix')"
             }
-        val googleReplacements = LocalLoginProxy.GOOGLE_ROUTES
-            .joinToString("\n") { (host, prefix) ->
-                "                      .replace('https://$host', base + '$prefix')"
-            }
         try {
             view.evaluateJavascript(
                 """
@@ -398,13 +431,35 @@ class LoginActivity : BaseActivity() {
                   window.__hyLocalRewrite = 1;
                   var base = '${proxy.baseUrl}';
                   var cbase = '${proxy.hcaptchaBaseUrl}';
+                  // Google 整族后缀改写：登录后续步骤的子域（clients6、
+                  // googleusercontent、www.google.com 等）无需逐个枚举；
+                  // 已本地转发（127.0.0.1）或非 Google 域原样返回。
+                  var googleSuffixes = ['.google.com', '.googleapis.com',
+                    '.gstatic.com', '.googleusercontent.com', '.googlevideo.com'];
+                  function rewriteGoogle(u){
+                    if (typeof u !== 'string') return u;
+                    if (u.indexOf('127.0.0.1') >= 0) return u;
+                    return u.replace(/\/(?:https?:)?\/\/([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)/gi,
+                      function(m, host){
+                        var h = host.toLowerCase();
+                        for (var i = 0; i < googleSuffixes.length; i++) {
+                          var s = googleSuffixes[i];
+                          if (h === s.substring(1) || h.slice(-s.length) === s) {
+                            return base + '/__google__/' + h;
+                          }
+                        }
+                        return m;
+                      });
+                  }
                   function rewrite(u){
                     if (typeof u !== 'string') return u;
                     return u
 $replacements
                       .replace('https://vdownload.hembed.com', base + '/__hembed__')
 $hcaptchaReplacements
-$googleReplacements;
+                      ;
+                    u = rewriteGoogle(u);
+                    return u;
                   }
                   try {
                     var nf = window.fetch;

@@ -71,7 +71,10 @@ class LocalLoginProxy(private val targetHost: String) {
         )
 
         /**
-         * Google 登录域 -> 本地前缀路径（强制解析到国内出口候选 IP）。
+         * Google 登录域 -> 本地前缀路径 `/__google__/<真实host>/...`
+         * （强制解析到国内出口候选 IP）。按后缀族编路而非枚举具体域名：
+         * 登录后续步骤的子域（clients6、ogads-pa、googleusercontent 等）
+         * 无需逐个登记即可进转发；还原时取路径中的真实 host。
          * accounts.google.com 直连在大陆被重置，必须经本地转发：WebView 只
          * 访问 127.0.0.1，代理还原真实 host 后经 EchDns 强制解析到
          * [GoogleEgressPool] 候选 IP（SNI/证书仍按原域名）。与 hCaptcha 同走
@@ -79,10 +82,7 @@ class LocalLoginProxy(private val targetHost: String) {
          * 不与站点 cookie 混（不同路径前缀下浏览器按 127 域统一存取，
          * 登录成功判定只读站点 cookie，不受影响）。
          */
-        val GOOGLE_ROUTES: List<Pair<String, String>> =
-            GoogleEgressPool.GOOGLE_HOSTS.sorted().map { host ->
-                host to "/__google__/$host"
-            }
+        const val GOOGLE_PREFIX = GoogleEgressPool.GOOGLE_ROUTE_PREFIX
 
         /**
          * 服务器 flash 错误消息中文化：站点 Laravel 缺中文翻译时直接把
@@ -119,17 +119,18 @@ class LocalLoginProxy(private val targetHost: String) {
     val hcaptchaBaseUrl: String get() = "http://$hcaptchaLoopbackHost:$port"
 
     /**
-     * Google 绝对 URL -> 本地转发 URL（供 LoginActivity 拦截主框架导航时用）。
-     * path/query 原样保留，前缀按 host 区分；非 Google 域原样返回。
+     * Google 绝对 URL -> 本地转发 URL（供 LoginActivity 拦截导航/子资源时用）。
+     * path/query 原样保留，host 编进 `/__google__/<host>` 前缀；非 Google 域
+     * 或非 https 原样返回。已是本地转发 URL 时原样返回（幂等）。
      */
     fun googleLocalUrl(absoluteUrl: String): String {
+        if (absoluteUrl.startsWith(baseUrl)) return absoluteUrl
         val uri = runCatching { java.net.URI(absoluteUrl) }.getOrNull() ?: return absoluteUrl
         val host = uri.host?.lowercase() ?: return absoluteUrl
-        val prefix = GOOGLE_ROUTES.firstOrNull { it.first == host }?.second
-            ?: return absoluteUrl
+        if (!GoogleEgressPool.isGoogleHost(host)) return absoluteUrl
         val path = (uri.rawPath?.ifEmpty { "/" } ?: "/") +
             (uri.rawQuery?.let { "?$it" } ?: "")
-        return "$baseUrl$prefix$path"
+        return "$baseUrl$GOOGLE_PREFIX/$host$path"
     }
 
     /**
@@ -339,8 +340,11 @@ class LocalLoginProxy(private val targetHost: String) {
         val hcaptchaRoute = HCAPTCHA_ROUTES.firstOrNull { (_, prefix) ->
             pathOnly == prefix || pathOnly.startsWith("$prefix/")
         }
-        val googleRoute = GOOGLE_ROUTES.firstOrNull { (_, prefix) ->
-            pathOnly == prefix || pathOnly.startsWith("$prefix/")
+        // Google 前缀按 host 编路：/__google__/<真实host>/<path>，整族后缀匹配，
+        // 后续步骤的新子域无需枚举登记。
+        val googleHost = GoogleEgressPool.googleHostFromLocalPath(pathOnly)
+        val googleRoute = googleHost?.let { host ->
+            host to "$GOOGLE_PREFIX/$host"
         }
         val url = when {
             hcaptchaRoute != null -> {
@@ -507,13 +511,9 @@ class LocalLoginProxy(private val targetHost: String) {
                 .replace("http://$host", "$hcaptchaBaseUrl$prefix")
                 .replace("//$host", "//$hcaptchaLoopbackHost:$port$prefix")
         }
-        // Google 登录域改到本地前缀路径（经本代理强制解析到国内出口候选 IP）
-        for ((host, prefix) in GOOGLE_ROUTES) {
-            result = result
-                .replace("https://$host", "$baseUrl$prefix")
-                .replace("http://$host", "$baseUrl$prefix")
-                .replace("//$host", "//127.0.0.1:$port$prefix")
-        }
+        // Google 登录域整族改到本地前缀路径（经本代理强制解析到国内出口
+        // 候选 IP）：按后缀匹配而非枚举具体域名，后续步骤的新子域自动覆盖。
+        result = rewriteGoogleUrls(result)
         // 给 api.js 注入官方自定义 host 参数：iframe 资源/图片/API/报告/
         // PST 全部指向本地前缀，iframe 内部不再直连任何 hCaptcha 域名。
         // 已带 assethost 的 URL 不重复注入。
@@ -551,8 +551,21 @@ class LocalLoginProxy(private val targetHost: String) {
         for ((host, prefix) in HCAPTCHA_ROUTES) {
             result = result.replace("$hcaptchaBaseUrl$prefix", "https://$host")
         }
-        for ((host, prefix) in GOOGLE_ROUTES) {
-            result = result.replace("$baseUrl$prefix", "https://$host")
+        // Google 前缀按 host 编路：$baseUrl/__google__/<host>/... 还原为
+        // https://<host>/...（含协议相对 //127.0.0.1:$port 变体）。
+        val googleRestore = Regex(
+            "${Regex.escape(baseUrl)}/__google__/([a-z0-9.-]+)",
+        )
+        result = googleRestore.replace(result) { match ->
+            val host = match.groupValues[1].trimEnd('.').lowercase()
+            if (GoogleEgressPool.isGoogleHost(host)) "https://$host" else match.value
+        }
+        val googleRestoreRel = Regex(
+            "//127\\.0\\.0\\.1:$port/__google__/([a-z0-9.-]+)",
+        )
+        result = googleRestoreRel.replace(result) { match ->
+            val host = match.groupValues[1].trimEnd('.').lowercase()
+            if (GoogleEgressPool.isGoogleHost(host)) "https://$host" else match.value
         }
         // 独立 origin 时 iframe 的裸 Origin 才可辨识；回落同源时与站点
         // Origin 无法区分，保持旧行为按站点还原。
@@ -562,6 +575,30 @@ class LocalLoginProxy(private val targetHost: String) {
         result = result.replace("$baseUrl$HEMBED_PREFIX", "https://$HEMBED_HOST")
         result = result.replace(baseUrl, "https://$targetHost")
         return result
+    }
+
+    /**
+     * Google 整族 URL 改写：`(https?:)?//host` 中 host 命中
+     * [GoogleEgressPool.isGoogleHost] 后缀族时，改为本地转发地址
+     * `//127.0.0.1:<port>/__google__/<host>`（相对原绝对 URL 的协议部分
+     * 统一去掉，本地 origin 为 http，页面协议无关）。
+     * 已是本地转发地址（含端口/无端口）原样保留，避免重复改写。
+     */
+    private fun rewriteGoogleUrls(text: String): String {
+        val googleUrlRegex = Regex(
+            "(https?:)?//([a-z0-9-]+(?:\\.[a-z0-9-]+)+)",
+            RegexOption.IGNORE_CASE,
+        )
+        return googleUrlRegex.replace(text) { match ->
+            val host = match.groupValues[2].trimEnd('.').lowercase()
+            when {
+                // 已是本地转发地址原样保留（幂等保险）
+                host == "127.0.0.1" -> match.value
+                GoogleEgressPool.isGoogleHost(host) ->
+                    "//127.0.0.1:$port$GOOGLE_PREFIX/$host"
+                else -> match.value
+            }
+        }
     }
 
     /** 服务器英文/语言键错误消息 -> 中文（只换整段文本节点，见 AUTH_MESSAGE_MAP）。 */
