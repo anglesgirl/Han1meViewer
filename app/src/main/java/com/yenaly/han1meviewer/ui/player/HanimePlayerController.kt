@@ -428,7 +428,31 @@ class HanimePlayerController(
         val state = _uiState.value
         val quality = qualityLinks.getOrNull(state.currentQualityIndex) ?: return
         if (quality.second.isBlank()) {
-            // 空链接兜底：解析失败时别把空 URL 喂给内核，走错误态重试卡片
+            // 空链接回退：当前档位链接为空时改用第一个非空清晰度继续播，
+            // 并同步修正 UI 的当前档位，避免用户停在播不了的清晰度上。
+            val fallbackIndex = qualityLinks.indexOfFirst { it.second.isNotBlank() }
+            if (fallbackIndex >= 0) {
+                val fallback = qualityLinks[fallbackIndex]
+                DiagLog.log(
+                    "player",
+                    "prepare fallback: blank url quality=${quality.first} -> ${fallback.first}",
+                )
+                _uiState.update { it.copy(currentQualityIndex = fallbackIndex) }
+                kernel.prepare(
+                    MediaRequest(
+                        url = fallback.second,
+                        title = state.title,
+                        headers = HANIME_MEDIA_HEADERS,
+                        looping = state.isLooping,
+                        startPositionMs = positionMs,
+                        speed = PlayerDefaults.speedArray[state.speedIndex],
+                        startPaused = startPaused,
+                    )
+                )
+                surfaceSize?.let { kernel.onSurfaceSizeChanged(it.width, it.height) }
+                return
+            }
+            // 全部为空时别把空 URL 喂给内核，走错误态重试卡片
             DiagLog.log("player", "prepare aborted: blank url quality=${quality.first}")
             if (!startPaused) _uiState.update { it.copy(state = PlayerState.ERROR) }
             return

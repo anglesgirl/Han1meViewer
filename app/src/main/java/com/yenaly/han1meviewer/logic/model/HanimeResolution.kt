@@ -51,6 +51,9 @@ class HanimeResolution {
      * @param type 例如 video/mp4
      */
     fun parseResolution(resString: String?, resLink: String, type: String? = null) {
+        // 空链接不建档：站点懒加载/解析异常时会给出空地址，建档只会让播放器
+        // 选到一个播不了的清晰度（prepare aborted: blank url）。
+        if (resLink.isBlank()) return
         val mediaType = type?.toMediaTypeOrNull()?.takeIf {
             it.type.equals("video", ignoreCase = true)
         }
