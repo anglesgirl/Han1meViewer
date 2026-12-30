@@ -2,10 +2,12 @@ package com.yenaly.han1meviewer.ui.activity
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -14,16 +16,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.yenaly.han1meviewer.R
+import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.constant.FirebaseConstants
 import com.yenaly.han1meviewer.constant.HANIME_BASE_URL
 import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
 import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.USER_AGENT
-import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
 import com.yenaly.han1meviewer.logic.network.ech.LocalLoginProxy
@@ -49,6 +53,7 @@ private const val TAG = "LoginActivity"
 class LoginActivity : BaseActivity() {
     private lateinit var manualCookieLauncher: ActivityResultLauncher<Intent>
     private var isRefreshing by mutableStateOf(true)
+    private var loadingProgress by mutableIntStateOf(0)
     private var showLoginDialog by mutableStateOf(false)
     private var isLoggingIn by mutableStateOf(false)
 
@@ -84,6 +89,7 @@ class LoginActivity : BaseActivity() {
                 }
                 LoginScreen(
                     isRefreshing = isRefreshing,
+                    progress = loadingProgress,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     onRefresh = { restartProxyAndLoad() },
                     onShowLoginDialog = { showLoginDialog = true },
@@ -131,6 +137,7 @@ class LoginActivity : BaseActivity() {
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    loadingProgress = 0
                     super.onPageStarted(view, url, favicon)
                     // 刷新圈不等 onPageFinished：子资源挂起（第三方直连被墙、
                     // 代理子资源慢）会拖住 load 事件，表单已可交互圈还一直转
@@ -150,6 +157,7 @@ class LoginActivity : BaseActivity() {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
+                    loadingProgress = 100
                     refreshHideJob?.cancel()
                     isRefreshing = false
                     if (isLocalPage(url)) {
@@ -180,6 +188,7 @@ class LoginActivity : BaseActivity() {
                             FirebaseConstants.PARAM_RESULT to "failure",
                             FirebaseConstants.PARAM_REASON to "webview_load_error",
                         )
+                        loadingProgress = 100
                         isRefreshing = false
                         showLoginDialog = true
                     }
@@ -454,9 +463,15 @@ $hcaptchaReplacements;
                             FirebaseConstants.PARAM_REASON to state.throwable.javaClass.simpleName,
                         )
                         if (state.throwable is IllegalStateException) {
-                            GlobalToasts.show(getString(R.string.account_or_password_wrong), level = GlobalToasts.ToastLevel.ERROR)
+                            GlobalToasts.show(
+                                getString(R.string.account_or_password_wrong),
+                                level = GlobalToasts.ToastLevel.ERROR
+                            )
                         } else {
-                            GlobalToasts.show(getString(R.string.login_failed), level = GlobalToasts.ToastLevel.ERROR)
+                            GlobalToasts.show(
+                                getString(R.string.login_failed),
+                                level = GlobalToasts.ToastLevel.ERROR
+                            )
                         }
                     }
 
@@ -470,7 +485,10 @@ $hcaptchaReplacements;
                         login(state.info)
                         setResult(RESULT_OK)
                         showLoginDialog = false
-                        GlobalToasts.show(getString(R.string.login_success), level = GlobalToasts.ToastLevel.SUCCESS)
+                        GlobalToasts.show(
+                            getString(R.string.login_success),
+                            level = GlobalToasts.ToastLevel.SUCCESS
+                        )
                         finish()
                     }
                 }
