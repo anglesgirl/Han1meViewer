@@ -54,8 +54,9 @@ object Preferences {
     val updatePopupIntervalDays: Int
         get() = s.update.popupIntervalDays
 
+    // CI 更新频道强制关闭：旧版本存过 true 也一律按 false 读。
     val useCIUpdateChannel: Boolean
-        get() = s.update.useCiUpdateChannel
+        get() = false
 
     // Check if show update dialog.
     val isUpdateDialogVisible: Boolean

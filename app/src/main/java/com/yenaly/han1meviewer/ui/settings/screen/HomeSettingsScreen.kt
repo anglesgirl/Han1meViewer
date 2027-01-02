@@ -541,11 +541,13 @@ fun HomeSettingsScreen(
                     )
                 }
                 item {
+                    // CI 更新频道强制关闭、禁止开启：本 fork 只走 Release 频道。
                     SettingSwitchItem(
                         title = stringResource(R.string.use_ci_update_channel),
-                        checked = state.useCIUpdateChannel,
+                        checked = false,
                         iconRes = R.drawable.ic_setting_ci,
-                        onCheckedChange = onUseCIUpdateChannelChange,
+                        onCheckedChange = {},
+                        enabled = false,
                     )
                 }
                 item {

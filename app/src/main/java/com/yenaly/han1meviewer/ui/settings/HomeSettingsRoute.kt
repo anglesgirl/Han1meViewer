@@ -505,7 +505,7 @@ private fun buildHomeSettingsUiState(
         showExitConfirm = misc.exitConfirm,
         disableComments = home.disableComments,
         collapseDownloadedGroup = settings.download.collapseDownloadedGroup,
-        useCIUpdateChannel = update.useCiUpdateChannel,
+        useCIUpdateChannel = false, // CI 更新频道强制关闭、禁止开启
         useAnalytics = misc.analyticsEnabled,
         useLockScreen = home.useLockScreen,
         fakeLauncherIconName = currentItem.name,

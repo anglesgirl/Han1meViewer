@@ -200,8 +200,8 @@ class HomeSettingsViewModel @Inject constructor(
     }
 
     fun setUseCiUpdateChannel(value: Boolean) {
-        updateSettings { it.copy(update = it.update.copy(useCiUpdateChannel = value)) }
-        appSession.getLatestVersion()
+        // CI 更新频道强制关闭、禁止开启，任何写入都落为 false。
+        updateSettings { it.copy(update = it.update.copy(useCiUpdateChannel = false)) }
     }
 
     fun setAnalyticsEnabled(enabled: Boolean) {
