@@ -795,7 +795,6 @@
     </plurals>
     <string name="enable_gpu_next">启用GPU NEXT渲染器</string>
     <string name="enable_gpu_next_summary">新版渲染器，可能不稳定 (不支持Anime4K)</string>
-    <string name="load_complete">加载完毕！</string>
     <string name="profile_fast">性能优先 (fast)</string>
     <string name="profile_gpu_hq">画质优先 (gpu-hq)</string>
     <string name="advanced">高级</string>
