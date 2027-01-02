@@ -26,7 +26,6 @@ import com.yenaly.han1meviewer.base.BaseActivity
 import com.yenaly.han1meviewer.constant.FirebaseConstants
 import com.yenaly.han1meviewer.constant.HANIME_BASE_URL
 import com.yenaly.han1meviewer.constant.HanimeConstants.HANIME_HOSTNAME
-import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.constant.USER_AGENT
 import com.yenaly.han1meviewer.logic.NetworkRepo
 import com.yenaly.han1meviewer.logic.state.PageState
